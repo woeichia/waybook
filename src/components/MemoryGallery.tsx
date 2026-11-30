@@ -1,6 +1,6 @@
 import {MemoryInteractionControl,MemoryInteractionBadge} from './MemoryInteractionContext';
 import {memoryKey} from './memorySocial';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {PhotoSwipeStage} from './PhotoSwipeStage';
 import {Camera, Star, Trash2, Images, Loader2, ImageIcon, ChevronLeft, ChevronRight, Expand} from 'lucide-react';
@@ -39,6 +39,32 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
   const [active,setActive]=useState(0);
   const viewerOpenRef=useRef(false);
   const backPendingRef=useRef(false);
+  const viewerRef=useRef<HTMLDivElement>(null);
+  const motionRef=useRef<Animation|null>(null);
+  const closingMotion=useRef(false);
+  const openingIndex=useRef<number|null>(null);
+  const cardImage=(index:number)=>railRef.current?.querySelector<HTMLImageElement>(`[data-card-index="${index}"] img`);
+  const fitRect=(img:HTMLImageElement)=>{
+    const r=img.getBoundingClientRect();if(!img.naturalWidth||!img.naturalHeight)return r;
+    const k=Math.min(r.width/img.naturalWidth,r.height/img.naturalHeight),w=img.naturalWidth*k,h=img.naturalHeight*k;
+    return new DOMRect(r.left+(r.width-w)/2,r.top+(r.height-h)/2,w,h);
+  };
+  const fly=(index:number,reverse:boolean)=>{
+    const viewer=viewerRef.current,source=cardImage(index),target=viewer?.querySelector<HTMLImageElement>('[aria-hidden="false"] img');
+    if(!viewer||!source||!target||!target.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return null;
+    const a=fitRect(source),b=fitRect(target);if(!a.width||!a.height||!b.width||!b.height)return null;
+    const ghost=document.createElement('img');ghost.src=target.currentSrc||target.src;ghost.alt='';ghost.className='wb-memory-flight';ghost.setAttribute('aria-hidden','true');
+    Object.assign(ghost.style,{left:`${b.left}px`,top:`${b.top}px`,width:`${b.width}px`,height:`${b.height}px`});
+    document.body.appendChild(ghost);viewer.style.opacity='0';
+    const from={transform:`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`},to={transform:'none'};
+    const anim=ghost.animate(reverse?[to,from]:[from,to],{duration:reverse?300:360,easing:'cubic-bezier(.22,.8,.24,1)',fill:'both'});
+    motionRef.current=anim;
+    const clean=()=>{ghost.remove();if(motionRef.current===anim){motionRef.current=null;if(!reverse)viewer.style.opacity='';}};
+    anim.finished.then(clean,clean);return anim;
+  };
+  useLayoutEffect(()=>{if(selected===null||openingIndex.current===null)return;const index=openingIndex.current;openingIndex.current=null;fly(index,false);},[selected]);
+  useEffect(()=>()=>{motionRef.current?.cancel();},[]);
+
 
   useEffect(()=>{
     if(active>Math.max(photos.length-1,0)) setActive(Math.max(photos.length-1,0));
@@ -48,9 +74,17 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
     if(viewerOpenRef.current||!photos[index]?.src)return;
     window.history.pushState({...window.history.state,waybookNav:true,layer:'media'},'',window.location.href);
     viewerOpenRef.current=true;backPendingRef.current=false;
-    onSound?.('whoosh');setSelected(index);setActive(index);
+    closingMotion.current=false;openingIndex.current=index;onSound?.('whoosh');setSelected(index);setActive(index);
   };
-  const closeSelected = () => {viewerOpenRef.current=false;backPendingRef.current=false;setSelected(null);};
+  const closeSelected = () => {
+    if(closingMotion.current)return;closingMotion.current=true;motionRef.current?.cancel();
+    const finish=()=>{viewerOpenRef.current=false;backPendingRef.current=false;closingMotion.current=false;setSelected(null);};
+    if(selected===null){finish();return;}
+    // Return to the currently viewed photo, even after horizontal swiping.
+    const rail=railRef.current,card=rail?.querySelector<HTMLElement>(`[data-card-index="${selected}"]`);
+    if(rail&&card){const a=rail.getBoundingClientRect(),b=card.getBoundingClientRect();rail.scrollTo({left:Math.max(0,rail.scrollLeft+b.left+b.width/2-a.left-a.width/2),behavior:'instant'});}
+    const animation=fly(selected,true);if(animation)animation.finished.then(finish,finish);else finish();
+  };
   const dismissSelected = () => {
     if(!viewerOpenRef.current||backPendingRef.current)return;
     if(window.history.state?.waybookNav && window.history.state.layer==='media'){
@@ -58,7 +92,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
     }else closeSelected();
   };
   const changeSelected = (index:number) => {
-    if(index<0||index>=photos.length||index===selected)return;
+    if(closingMotion.current||index<0||index>=photos.length||index===selected)return;
     onSound?.('slide');setSelected(index);setActive(index);
   };
   useEffect(()=>{
@@ -196,6 +230,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
       <div className="relative">
         <div
           ref={railRef}
+          data-waybook-memory-rail
           onPointerDown={e=>{
             pointerStartRef.current=e.clientX;
             draggedRef.current=false;
@@ -298,7 +333,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
     </>}
     {error&&<p role="alert" className="text-red-700 text-xs">{error}</p>}
 
-    {selected!==null && photos[selected] && createPortal(<div data-waybook-memory-photo-viewer role="dialog" aria-modal="true" aria-label="回憶照片" className="fixed inset-0 z-[80] bg-black/95 flex flex-col justify-center items-center p-4" onClick={e=>{e.stopPropagation();onSound?.('tap');dismissSelected();}}>
+    {selected!==null && photos[selected] && createPortal(<div ref={viewerRef} data-waybook-memory-photo-viewer role="dialog" aria-modal="true" aria-label="回憶照片" className="fixed inset-0 z-[80] bg-black/95 flex flex-col justify-center items-center p-4" onClick={e=>{e.stopPropagation();onSound?.('tap');dismissSelected();}}>
       <button aria-label="關閉回憶照片" className="absolute z-10 top-5 right-5 text-white p-2 bg-white/20 rounded-full" onClick={e=>{e.stopPropagation();onSound?.('tap');dismissSelected();}}>✕</button>
       <PhotoSwipeStage images={photos.map((p,i)=>({src:p.src,alt:p.caption||`旅途回憶 ${i+1}`}))} index={selected} onChange={changeSelected}/>
       <p className="text-white text-sm mt-4 text-center max-w-xl">{photos[selected].caption || '旅途回憶'}</p>

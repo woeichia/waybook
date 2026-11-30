@@ -183,14 +183,15 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
     const excluded='button,a,input,textarea,select,video,[contenteditable="true"],[role="slider"],[data-waybook-video-viewer],[data-waybook-memory-photo-viewer],[data-waybook-ref-photo-viewer],.overflow-x-auto';
     const touchStart=(e:TouchEvent)=>{
       const el=e.target as Element;
+      const memoryRail=el.closest('[data-waybook-memory-rail]');
       const coverButton=el.closest('button[aria-label^="放大照片"]');
       const videoPoster=el.closest('[data-motion-video-poster]');
       const inlineVideo=el.closest<HTMLVideoElement>('video[data-motion-inline-video]');
       // Reserve the lower portion of the native player for seek/play controls.
       const videoSurface=inlineVideo && e.touches[0] && e.touches[0].clientY < inlineVideo.getBoundingClientRect().bottom-Math.min(80,inlineVideo.clientHeight*.4);
-      if(e.touches.length!==1||closingRef.current||pendingBackRef.current||(el.closest(excluded)&&!coverButton&&!videoPoster&&!videoSurface)){edgeStateRef.current=null;return;}
+      if(e.touches.length!==1||closingRef.current||pendingBackRef.current||(el.closest(excluded)&&!coverButton&&!videoPoster&&!videoSurface&&!memoryRail)){edgeStateRef.current=null;return;}
       const t=e.touches[0];if(t.clientX<=35){edgeStateRef.current=null;return;}const bottom=panel.scrollHeight-panel.clientHeight-panel.scrollTop<=3;
-      edgeStateRef.current={startX:t.clientX,startY:t.clientY,direction:null,amount:0,top:panel.scrollTop<=3,bottom};
+      edgeStateRef.current={startX:t.clientX,startY:t.clientY,direction:null,amount:0,top:!memoryRail&&panel.scrollTop<=3,bottom};
     };
     const touchMove=(e:TouchEvent)=>{
       const state=edgeStateRef.current;
