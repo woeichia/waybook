@@ -1,3 +1,4 @@
+import {VideoMemorySocial} from './VideoMemorySocial';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, ExternalLink, Play, X, Loader2, DownloadCloud, Trash2, Maximize2, Minimize2, RotateCw, RotateCcw, Pause, Volume2, VolumeX } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -275,6 +276,7 @@ export function CloudVideoGallery({stopId,readOnly,posterSrc,posterTitle}: {stop
       </button>
       {deleteError&&<p role="alert" className="text-xs text-red-700">{deleteError}</p>}
     </div>}
+    {video?.id && <VideoMemorySocial stopId={stopId} videoId={video.id}/>}
     <a href={driveUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#1F3FB0] text-xs underline"><ExternalLink size={14}/>若內嵌播放失敗，請在 Google Drive 中開啟</a>
     {expanded && videoUrl && createPortal(
       <div data-waybook-video-viewer role="dialog" aria-modal="true" aria-label="回憶短片放大播放"

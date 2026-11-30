@@ -13,6 +13,8 @@ import type { ItineraryData, ItineraryStop } from './types/itinerary';
 import { loadSavedItinerary, saveItineraryToStorage, validateItineraryData } from './utils/itinerary';
 import { loadPhotoGalleries, writeGallery } from './utils/photoGallery';
 import { MemoryGallery, type MemoryPhoto } from './components/MemoryGallery';
+import { DailyScrapbook } from './components/DailyScrapbook';
+import { ViewerIdentity } from './components/ViewerIdentity';
 import { readMemories, writeMemories } from './utils/memoryGallery';
 import { readPublishedCache, readCachedPhotos, saveCachedPhoto, savePublishedSnapshot } from './utils/cloudCache';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -688,6 +690,7 @@ export default function App() {
               onOpenShareImport={() => setIsShareOpen(true)}
             />
 
+            <ViewerIdentity />
             <AppUpdateBanner blocked={!!selectedStop || isEditOpen || isShareOpen || cloudBusy || unpublishedEditsRef.current} canUpdate={()=>!selectedStopRef.current && !isEditOpen && !isShareOpen && !cloudBusy && !unpublishedEditsRef.current}/>
             {!isAdmin && contentNotice && <div role="status" className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#F4F2ED] px-3 py-2 text-xs text-[#1F3FB0]">旅程資料已有更新。<button type="button" className="px-2 py-1" onClick={()=>setContentNotice(false)}>關閉</button></div>}
             {(noticeId||noticeError||noticeUpdate||noticeArrival)&&<section role="status" className="mb-3 rounded-xl bg-[#F4F2ED] ring-1 ring-black/10 p-3 text-xs text-[#5E5A52] space-y-2">
@@ -753,6 +756,7 @@ export default function App() {
                     ) : (
                       <BranchTimeline day={displayDay!} photos={photoGalleries} onSelect={openPostcard} preview={displayedPreview} onPreview={previewChoice} onConfirm={isAdmin&&journeyView==='actual'?confirmChoice:undefined}/>
                     )}
+                    <DailyScrapbook key={activeDay.date} day={activeDay} memories={memoryGalleries} onSelect={openPostcard}/>
                   </motion.div>
                 )}
 

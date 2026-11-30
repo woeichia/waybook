@@ -1,3 +1,4 @@
+import { CloudSocialProvider } from './components/CloudSocialProvider';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { FamilyGate } from './components/FamilyGate';
@@ -19,4 +20,4 @@ navigator.serviceWorker?.addEventListener('message',event=>{
   const url=new URL(location.href);url.searchParams.set('wbUpdate',id);history.replaceState(history.state,'',url.href);
   window.dispatchEvent(new CustomEvent('waybook:updateLink',{detail:id}));
 });
-createRoot(document.getElementById('root')!).render(<FamilyGate><App /></FamilyGate>);
+createRoot(document.getElementById('root')!).render(<FamilyGate><CloudSocialProvider><App /></CloudSocialProvider></FamilyGate>);

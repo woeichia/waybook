@@ -1,3 +1,5 @@
+import {MemoryInteractionControl,MemoryInteractionBadge} from './MemoryInteractionContext';
+import {memoryKey} from './memorySocial';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {PhotoSwipeStage} from './PhotoSwipeStage';
@@ -245,6 +247,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
                     <p className="text-[11px] leading-4 text-[#5E5A52] text-left line-clamp-2">{photo.caption?.trim() || `回憶照片 ${index+1}`}</p>
                     <span className="text-[10px] text-[#8A8479] shrink-0">{index+1}/{photos.length}</span>
                   </div>
+                  <MemoryInteractionBadge mediaKey={memoryKey(stopId,photo.id)}/>
                 </div>
               </button>;
             })}
@@ -304,6 +307,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
         <span>{selected+1}/{photos.length}</span>
         <button disabled={selected===photos.length-1} className="disabled:opacity-30" onClick={e=>{e.stopPropagation();changeSelected(selected+1);}}>下一張</button>
       </div>
+      <MemoryInteractionControl key={memoryKey(stopId,photos[selected].id)} mediaKey={memoryKey(stopId,photos[selected].id)}/>
     </div>,document.body)}
   </section>;
 }
