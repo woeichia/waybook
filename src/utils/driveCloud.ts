@@ -40,6 +40,7 @@ export function cloudWrite<T>(action: string, data: unknown, idToken: string): P
   try { requireAdminSession(idToken); } catch(error) { return Promise.reject(error); }
   if (!CLOUD_URL) return Promise.reject(new Error('尚未設定 Apps Script URL'));
   if (!globalThis.crypto?.randomUUID) return Promise.reject(new Error('瀏覽器不支援安全請求識別碼'));
+  const privateRequest = ['aiPropose','mapsSearch','mapsRoute','mapsFoodRoutes','mapsUsage'].includes(action);
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
     const frame = document.createElement('iframe');
@@ -53,7 +54,7 @@ export function cloudWrite<T>(action: string, data: unknown, idToken: string): P
     let polling = false;
     let pollTimer: number | undefined;
     const timer = window.setTimeout(() => {
-      finish(new Error('雲端尚未確認寫入結果。請先檢查 Google Drive，勿立即重複上傳。'));
+      finish(new Error(privateRequest?'AI / Google Maps 查詢逾時，請稍後再試。':'雲端尚未確認寫入結果。請先檢查 Google Drive，勿立即重複上傳。'));
     }, 90000);
     function finish(error?: Error, response?: T) {
       if (settled) return;
@@ -69,7 +70,7 @@ export function cloudWrite<T>(action: string, data: unknown, idToken: string): P
       const msg = event.data;
       if (!msg || msg.type !== 'WAYBOOK_WRITE_RESULT' || msg.requestId !== requestId) return;
       if (!msg.ok) finish(new Error(msg.error || '雲端寫入失敗'));
-      else finish(undefined, msg.data as T);
+      else { if(privateRequest){try{requireAdminSession(idToken);}catch(e){finish(e instanceof Error?e:new Error(expiredMessage));return;}} finish(undefined, msg.data as T); }
     };
     async function checkReceipt() {
       if (settled || polling) return;
@@ -86,7 +87,7 @@ export function cloudWrite<T>(action: string, data: unknown, idToken: string): P
     }
     window.addEventListener('message', onMessage);
     document.body.append(frame,form);
-    try { form.submit(); pollTimer=window.setTimeout(checkReceipt,2000); }
+    try { form.submit(); if(!privateRequest)pollTimer=window.setTimeout(checkReceipt,2000); }
     catch (err) { finish(err instanceof Error?err:new Error('無法送出雲端寫入請求')); }
   });
 }

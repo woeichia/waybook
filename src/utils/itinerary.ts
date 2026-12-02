@@ -1,12 +1,25 @@
+import { parseFoodOptions } from './foodOptions';
 import { parseBranchData } from './branchRoutes';
+import { edges } from './branchRoutes';
 import type { ItineraryData, ItineraryDay, ItineraryStop } from '../types/itinerary';
 
 const STORAGE_KEY = 'waybook_active_itinerary_pdf_2026_v3';
 // Previous versions remain in browser storage as backups but are not loaded into the PDF itinerary.
 const LEGACY_STORAGE_KEY = 'waybook_active_itinerary_pdf_2026_v3_legacy';
 
-export function buildStopMapsUrl(mapQuery: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+export function buildStopMapsUrl(mapQuery: string, placeId?: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}${placeId&&/^[\w-]{1,512}$/.test(placeId)?'&query_place_id='+encodeURIComponent(placeId):''}`;
+}
+
+export function pendingRouteMapsUrl(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop):string|undefined {
+  const mode=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
+  if(!mode||day.travelRoutes?.some(r=>r.fromEventId===a.id&&r.toEventId===b.id))return undefined;
+  if(day.optionalGroups?.some(g=>(g.eventIds.includes(a.id)||g.eventIds.includes(b.id))&&(!g.selectedEventId||g.eventIds.includes(a.id)&&g.selectedEventId!==a.id||g.eventIds.includes(b.id)&&g.selectedEventId!==b.id)))return undefined;
+  const resolve=(s:ItineraryStop)=>{if(!s.foodOptions?.length)return s;return s.foodOptions.find(o=>o.id===s.selectedFoodOptionId);};
+  const start=resolve(a),end=resolve(b);if(!start||!end||!start.mapQuery||!end.mapQuery)return undefined;
+  const p=new URLSearchParams({api:'1',origin:start.mapQuery,destination:end.mapQuery,travelmode:mode==='mrt'?'transit':mode==='walking'?'walking':'driving'});
+  if(start.localPlaceId)p.set('origin_place_id',start.localPlaceId);if(end.localPlaceId)p.set('destination_place_id',end.localPlaceId);
+  return 'https://www.google.com/maps/dir/?'+p.toString();
 }
 
 export function buildFullDayMapsUrl(stops: ItineraryStop[]): string {
@@ -97,6 +110,7 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
         images: Array.isArray(s.images) ? s.images.filter((value): value is string => typeof value === 'string' && /^(https?:\/\/|\/images\/)/.test(value)).slice(0, 3) : [],
         locationName,
         mapQuery,
+        ...(typeof s.localPlaceId==='string' && /^[\w-]{1,512}$/.test(s.localPlaceId)?{localPlaceId:s.localPlaceId,...(typeof s.localQuery==='string'?{localQuery:s.localQuery.slice(0,300)}:{})}:{}),
         transitToNext: typeof s.transitToNext === 'string' ? s.transitToNext.trim() : '',
         schedule: s.schedule && typeof s.schedule === 'object' ? (() => {
           const x = s.schedule as Record<string, unknown>;
@@ -104,11 +118,23 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
             durationMinutes: typeof x.durationMinutes === 'number' && Number.isFinite(x.durationMinutes) && x.durationMinutes > 0 && x.durationMinutes <= 1440 ? Math.round(x.durationMinutes) : undefined,
             travelFromPreviousMinutes: typeof x.travelFromPreviousMinutes === 'number' && Number.isFinite(x.travelFromPreviousMinutes) && x.travelFromPreviousMinutes >= 0 && x.travelFromPreviousMinutes <= 1440 ? Math.round(x.travelFromPreviousMinutes) : undefined,
             fixedStart: x.fixedStart === true,
+            ...(typeof x.originalPlannedTime==='string'?{originalPlannedTime:x.originalPlannedTime.slice(0,80)}:{}),
+            ...(Number.isInteger(x.bufferMinutes)&&Number(x.bufferMinutes)>=0&&Number(x.bufferMinutes)<=720?{bufferMinutes:Number(x.bufferMinutes)}:{}),
           };
         })() : undefined,
       };
     });
 
+    for (let j=0;j<stops.length;j++) {
+      const rawStop=d.stops[j] as Record<string,unknown>|null;
+      if(rawStop?.foodOptions===undefined && rawStop?.selectedFoodOptionId==null)continue;
+      try {
+        const options=parseFoodOptions(rawStop?.foodOptions??[]);
+        const selected=rawStop?.selectedFoodOptionId;
+        if(selected!=null && (typeof selected!=='string'||!options.some(o=>o.id===selected)))throw Error('已選餐廳 ID 不正確');
+        stops[j]={...stops[j],foodOptions:options,selectedFoodOptionId:typeof selected==='string'?selected:null};
+      }catch(e){return {ok:false,error:`Day ${i+1}: ${e instanceof Error?e.message:String(e)}`};}
+    }
     normalizedDays.push({
       dayNumber: typeof d.dayNumber === 'number' && Number.isFinite(d.dayNumber) ? d.dayNumber : i + 1,
       date: typeof d.date === 'string' ? d.date.trim() : '',
@@ -117,6 +143,12 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
     });
     const branchError = parseBranchData(normalizedDays[normalizedDays.length-1], d);
     if (branchError) return {ok:false,error:`Day ${i+1}: ${branchError}`};
+    // Only known, adjacent edge intentions are persisted; no cached Google response.
+    const normalized=normalizedDays[normalizedDays.length-1];
+    if(d.pendingRouteModes && typeof d.pendingRouteModes==='object' && !Array.isArray(d.pendingRouteModes)){
+      const allowed=new Set(edges(normalized).map(e=>JSON.stringify([e.fromEventId,e.toEventId])));
+      normalized.pendingRouteModes=Object.fromEntries(Object.entries(d.pendingRouteModes as Record<string,unknown>).filter(([k,v])=>allowed.has(k)&&['walking','mrt','car','taxi','charter'].includes(String(v)))) as ItineraryDay['pendingRouteModes'];
+    }
   }
 
   return {

@@ -1,0 +1,23 @@
+# Changelog
+
+## V5.1.0 — production integration candidate
+- Integrated the dedicated AI assistant into the real App, retaining a separate manual editor and full-trip context. AI bubble opens/closes via the existing circular reveal, only for a real admin on the production origin.
+- Production dispatcher authenticates paid AI/Maps with real 12-hour server sessions, binds AI payload credentials to the authenticated outer token, rejects production conversation cloud sync, and keeps private replies out of public receipt polling/cache.
+- Confirmed AI changes apply to the actual selected date with stale-day, fixed appointment and ID validation. Explicit existing publication remains required for family devices.
+- Added same-revision browser draft recovery, direct navigation and pending route Map links; restored Place ID, route preference and schedule anchor fields in standard validation.
+- Fresh Maps details remain preview-only. Actual saved schedule is disclosed and may contain pending times; existing user routes and selected place IDs retained. Pending restaurant selection reuses the known route retry path; manual editing remains separate.
+- V5.0.5.3 route prerequisite guidance, exact location-result link, V5.0.5.2 transport edits, duplicate prevention and 100-request development limit retained. Existing Pages workflow not changed.
+- Supplied full current Code.gs, WaybookAI.gs and WaybookMaps.gs, backup installer, local restoration script and tests. Production not deployed or browser-certified.
+
+## V5.0.5.3
+Named route prerequisites and direct navigation; exact Google Maps result links.
+## V5.0.5.2
+Existing transport change operation, duplicate protection, MRT preference and admin checks.
+## V5.0.5.1
+Automatic date selection, direct itinerary navigation and circular bubble transitions.
+## V5.0.5
+Dedicated assistant, full-trip state, local draft persistence and intelligent search.
+## V5.0.4
+Connected AI, web sources, scrollable chat and richer transit.
+## V5.0.3
+Conversation memory and recovery.

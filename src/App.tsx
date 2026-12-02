@@ -1,3 +1,9 @@
+import { selectFoodOption, foodWarnings } from './utils/foodOptions';
+import { AiLocalPanel } from './components/AiLocalPanel';
+import { retrySelectedFood } from './utils/branchRouteRefresh';
+import { productionCommit } from './utils/aiProductionCommit';
+import { scheduleDay } from './utils/durationSchedule';
+import type { ItineraryDay } from './types/itinerary';
 import { groupKey, type RoutePreview } from './utils/branchRoutes';
 import { BranchTimeline } from './components/BranchTimeline';
 import React, { useEffect, useState } from 'react';
@@ -61,6 +67,16 @@ export default function App() {
     return () => document.removeEventListener('click', handleClick, true);
   }, [soundEnabled]);
   const [itinerary, setItinerary] = useState<ItineraryData>(() => loadSavedItinerary() ?? SAMPLE_TRIP);
+  const itineraryRef=React.useRef(itinerary);itineraryRef.current=itinerary;
+  const [aiOpen,setAiOpen]=useState(false),[aiMounted,setAiMounted]=useState(false);
+  const [aiAutoByDate,setAiAutoByDate]=useState<Record<string,boolean>>({});
+  const [aiOrigin,setAiOrigin]=useState('calc(100% - 48px) calc(100% - 40px)');
+  const [aiHighlight,setAiHighlight]=useState<string|null>(null);
+  const aiBubble=React.useRef<HTMLButtonElement>(null);
+  const aiDraftDirtyRef=React.useRef(false);
+  const aiFoodBusyRef=React.useRef(false);
+  const aiDraftRestoreToken=React.useRef('');
+  const aiDraftKey='waybook_admin_ai_draft_v510';
   const [photoGalleries, setPhotoGalleries] = useState<Record<string, string[]>>({});
   const [photoStorageError, setPhotoStorageError] = useState<string | null>(null);
   const [memoryGalleries, setMemoryGalleries] = useState<Record<string, MemoryPhoto[]>>({});
@@ -122,6 +138,11 @@ export default function App() {
   const [adminNotice,setAdminNotice]=useState('');
   const isAdmin = !cloudConfigured || (!!adminToken && adminExpiresAt>Date.now());
   const [cloudLoaded, setCloudLoaded] = useState(false);
+  // A local editor's simulated isAdmin flag must never grant paid AI access.
+  const canUseAi=cloudConfigured&&cloudLoaded&&!!adminToken&&isAdmin&&location.origin==='https://woeichia.github.io';
+  useEffect(()=>{if(!canUseAi){setAiOpen(false);setAiMounted(false);setAiHighlight(null);}},[canUseAi]);
+  useEffect(()=>{if(!aiOpen||!canUseAi)return;const old=document.body.style.overflow;document.body.style.overflow='hidden';const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setAiOpen(false);}};window.addEventListener('keydown',key);return()=>{document.body.style.overflow=old;window.removeEventListener('keydown',key);};},[aiOpen,canUseAi]);
+  useEffect(()=>{if(!aiHighlight||aiOpen||viewMode!=='timeline')return;let node:HTMLElement|undefined;const timer=window.setTimeout(()=>{node=Array.from(document.querySelectorAll<HTMLElement>('[data-waybook-stop-id]')).find(e=>e.dataset.waybookStopId===aiHighlight);node?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});node?.classList.add('ring-2','ring-blue-500','rounded-xl');},700);const clear=window.setTimeout(()=>setAiHighlight(null),3300);return()=>{clearTimeout(timer);clearTimeout(clear);node?.classList.remove('ring-2','ring-blue-500','rounded-xl');};},[aiHighlight,aiOpen,viewMode,selectedDayIndex]);
   // Preserve admin edits while checking for newly published family updates.
   const unpublishedEditsRef = React.useRef(false);
   const latestCloudVersionRef = React.useRef('');
@@ -132,7 +153,7 @@ export default function App() {
   const editedGalleryIdsRef = React.useRef(new Set<string>());
 
   const expireAdmin = (message='管理員登入已逾時，已自動登出。') => {
-    clearAdminSession();setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);
+    clearAdminSession();setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);setAiOpen(false);setAiMounted(false);
     const notice=message+(unpublishedEditsRef.current?' 未發佈修改暫時保留在此頁，請重新登入後發佈，勿重新整理或關閉。':'');
     setAdminNotice(notice);setCloudStatus(notice);
   };
@@ -149,6 +170,21 @@ export default function App() {
     return()=>{clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);window.removeEventListener('waybook:adminExpired',reject);};
   },[adminToken,adminExpiresAt]);
   useEffect(()=>()=>clearAdminSession(),[]);
+  useEffect(()=>{
+    if(!canUseAi||cloudBusy||!adminToken||aiDraftRestoreToken.current===adminToken)return;
+    aiDraftRestoreToken.current=adminToken;
+    try{const raw=JSON.parse(localStorage.getItem(aiDraftKey)||'null');if(!raw)return;
+      if(raw.expectedUpdatedAt!==cloudUpdatedAt){setCloudStatus('有未發佈 AI 草稿，但雲端版本已變更；為避免覆蓋新行程，未自動載入。');return;}
+      if(unpublishedEditsRef.current)return;
+      const checked=validateItineraryData(raw.itinerary);if(!checked.ok)return;
+      if(window.confirm('偵測到同版本未發佈 AI 行程草稿。是否恢復？')){unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=checked.data;setItinerary(checked.data);setCloudStatus('已恢復未發佈行程草稿。');}
+      else localStorage.removeItem(aiDraftKey);
+    }catch{/* preserve current itinerary */}
+  },[canUseAi,cloudBusy,adminToken,cloudUpdatedAt]);
+  useEffect(()=>{
+    if(!aiDraftDirtyRef.current||!unpublishedEditsRef.current||!adminToken)return;
+    try{localStorage.setItem(aiDraftKey,JSON.stringify({expectedUpdatedAt:cloudUpdatedAt,itinerary}));}catch{setCloudStatus('無法保存本機 AI 草稿，請勿重新整理。');}
+  },[itinerary,adminToken,cloudUpdatedAt]);
   const checkAdminEdit=()=>{
     if(!cloudConfigured)return true;
     try{requireAdminSession(adminToken);return Boolean(adminToken);}catch{return false;}
@@ -449,6 +485,7 @@ export default function App() {
       setCloudUpdatedAt(result.updatedAt); setCloudPhotoIds(remote); setCloudMemoryRefs(memoryRemote);
       latestCloudVersionRef.current = result.updatedAt;
       unpublishedEditsRef.current = false;
+      aiDraftDirtyRef.current=false;try{localStorage.removeItem(aiDraftKey);}catch{}
       editedGalleryIdsRef.current.clear();
       editedMemoryIdsRef.current.clear();
       try { localStorage.removeItem(pendingMemoryKey); } catch { /* Private mode */ }
@@ -625,6 +662,22 @@ export default function App() {
     return()=>{cancelled=true;clearTimeout(timer);animation?.cancel();};
   },[noticeTarget,selectedDayIndex,viewMode]);
   const activeDay = itinerary.days[selectedDayIndex] ?? itinerary.days[0];
+  const selectAiDate=(date:string)=>{const i=itineraryRef.current.days.findIndex(d=>d.date===date);if(i>=0){handleSelectDay(i);setRoutePreview({});setPlanPreview({});}};
+  const applyAiDay=(before:ItineraryDay,after:ItineraryDay,enableAuto=true)=>{
+    if(!canUseAi||cloudBusy||cloudRequestRef.current||!checkAdminEdit()||before.date!==after.date)return false;
+    const latest=itineraryRef.current;
+    const current=latest.days.find(d=>d.date===before.date);
+    if(!current||JSON.stringify(current)!==JSON.stringify(before))return false;
+    const fixed=before.stops.filter(st=>st.schedule?.fixedStart);
+    if(fixed.some(st=>!after.stops.some(n=>n.id===st.id&&n.time===st.time&&n.schedule?.fixedStart)))return false;
+    const next={...latest,days:latest.days.map(d=>d.date===before.date?after:d)};
+    const ids=next.days.flatMap(d=>d.stops.map(st=>st.id));
+    if(new Set(ids).size!==ids.length||!validateItineraryData(next).ok)return false;
+    unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=next;
+    setItinerary(next);setAiAutoByDate(old=>({...old,[after.date]:enableAuto}));selectAiDate(after.date);
+    setCloudStatus('AI 行程草稿已更新，尚未發佈給家人。');
+    return true;
+  };
   // A read-only projection of the saved plan: do not modify persisted confirmations.
   const displayDay = activeDay && journeyView==='plan' ? {...activeDay,optionalGroups:activeDay.optionalGroups?.map(g=>({...g,selectedEventId:null}))} : activeDay;
   const displayedPreview = journeyView==='plan'?planPreview:routePreview;
@@ -667,7 +720,7 @@ export default function App() {
           </div>
         )}
 
-        <div className="mx-auto w-full max-w-[480px] min-h-screen sm:min-h-[calc(100vh-3rem)] bg-[#EDEBE6] sm:rounded-[36px] sm:shadow-[0_14px_48px_rgba(26,26,26,0.09)] sm:ring-1 sm:ring-black/[0.07] flex flex-col">
+        <div inert={aiOpen&&canUseAi} className="mx-auto w-full max-w-[480px] min-h-screen sm:min-h-[calc(100vh-3rem)] bg-[#EDEBE6] sm:rounded-[36px] sm:shadow-[0_14px_48px_rgba(26,26,26,0.09)] sm:ring-1 sm:ring-black/[0.07] flex flex-col">
           {!isOnline && (
             <div className="mx-4 mt-4 rounded-2xl bg-[#1F3FB0] px-3.5 py-2.5 text-xs font-medium text-white flex items-center gap-2">
               <WifiOff className="w-3.5 h-3.5 text-white/85 shrink-0" />
@@ -691,7 +744,7 @@ export default function App() {
             />
 
             <ViewerIdentity />
-            <AppUpdateBanner blocked={!!selectedStop || isEditOpen || isShareOpen || cloudBusy || unpublishedEditsRef.current} canUpdate={()=>!selectedStopRef.current && !isEditOpen && !isShareOpen && !cloudBusy && !unpublishedEditsRef.current}/>
+            <AppUpdateBanner blocked={aiOpen || !!selectedStop || isEditOpen || isShareOpen || cloudBusy || unpublishedEditsRef.current} canUpdate={()=>!aiOpen && !selectedStopRef.current && !isEditOpen && !isShareOpen && !cloudBusy && !unpublishedEditsRef.current}/>
             {!isAdmin && contentNotice && <div role="status" className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#F4F2ED] px-3 py-2 text-xs text-[#1F3FB0]">旅程資料已有更新。<button type="button" className="px-2 py-1" onClick={()=>setContentNotice(false)}>關閉</button></div>}
             {(noticeId||noticeError||noticeUpdate||noticeArrival)&&<section role="status" className="mb-3 rounded-xl bg-[#F4F2ED] ring-1 ring-black/10 p-3 text-xs text-[#5E5A52] space-y-2">
               <div className="flex items-center justify-between gap-2"><strong className="text-[#1A1A1A] text-sm">最新旅程動態</strong><button type="button" onClick={dismissNotice} aria-label="關閉更新通知">✕</button></div>
@@ -777,6 +830,35 @@ export default function App() {
         </div>
 
         <StopDetailSheet
+          foodDay={itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
+          foodPreview={canUseAi&&!!selectedStop&&itinerary.days.some(d=>Object.keys(d.pendingRouteModes??{}).some(k=>{try{return (JSON.parse(k) as string[]).includes(selectedStop.id);}catch{return false;}}))}
+          onSelectFood={isAdmin&&journeyView==='actual' ? async (optionId)=>{
+            if(!selectedStop||!checkAdminEdit()||aiFoodBusyRef.current)return;
+            const stopId=selectedStop.id;
+            const original=itineraryRef.current.days.find(d=>d.stops.some(s=>s.id===stopId));if(!original)return;
+            aiFoodBusyRef.current=true;
+            try {
+              let next:ItineraryDay;let warnings:string[]=[];let usedAiPending=false;
+              try{next=selectFoodOption(original,stopId,optionId);warnings=foodWarnings(next,stopId);}
+              catch(error){
+                const affected=Object.keys(original.pendingRouteModes??{}).some(k=>{try{return (JSON.parse(k) as string[]).includes(stopId);}catch{return false;}});
+                if(!canUseAi||!affected)throw error;
+                if(!window.confirm('部分交通待確認，是否查詢已選餐廳的相關路線？'))return;
+                const result=await retrySelectedFood(original,stopId,optionId);
+                const timed=scheduleDay(result.day);
+                if(timed.warnings.some(w=>w.includes('固定時間衝突')))throw Error(timed.warnings.join('；'));
+                const safe=productionCommit(original,timed.day);
+                next=safe.day;usedAiPending=true;
+                warnings=[...result.failures,...(safe.pending?['新查詢路線僅供預覽，交通資料仍待確認；所選餐廳可保存。']:[])];
+              }
+              if(!checkAdminEdit()||JSON.stringify(itineraryRef.current.days.find(d=>d.date===original.date))!==JSON.stringify(original))throw Error('行程已變更，請重新確認');
+              if(!window.confirm(["確認餐廳？請發佈以同步給家人。",...warnings].join('\n')))return;
+              if(!checkAdminEdit())return;
+              if(usedAiPending){if(!applyAiDay(original,next))throw Error('行程已變更，請重新確認');}
+              else{unpublishedEditsRef.current=true;const updatedTrip={...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===original.date?next:d)};itineraryRef.current=updatedTrip;setItinerary(updatedTrip);}
+              if(selectedStopRef.current?.id===stopId){const updated=next.stops.find(s=>s.id===stopId)!;selectedStopRef.current=updated;setSelectedStop(updated);}
+            }catch(e){window.alert(e instanceof Error?e.message:String(e));}finally{aiFoodBusyRef.current=false;}
+          }:undefined}
           stop={selectedStop}
           gallery={selectedStop ? (photoGalleries[selectedStop.id] ?? []) : []}
           memoryPhotos={selectedStop ? (memoryGalleries[selectedStop.id] ?? []) : []}
@@ -793,6 +875,12 @@ export default function App() {
         />
 
 
+        {canUseAi&&activeDay&&<>
+          {!isEditOpen&&!isShareOpen&&!selectedStop&&!cloudBusy&&<button type="button" ref={aiBubble} aria-hidden={aiOpen} tabIndex={aiOpen?-1:0} aria-label="開啟 AI 行程助手" onClick={()=>{if(!checkAdminEdit())return;const r=aiBubble.current?.getBoundingClientRect();if(r)setAiOrigin(`${r.left+r.width/2}px ${r.top+r.height/2}px`);if(!aiMounted){setAiMounted(true);requestAnimationFrame(()=>requestAnimationFrame(()=>setAiOpen(true)));}else setAiOpen(true);}} className="fixed z-40 bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 sm:right-[max(1rem,calc((100vw-480px)/2+1rem))] rounded-full bg-[#1F3FB0] text-white font-semibold px-5 py-3 shadow-lg">✦ AI 助手</button>}
+          {aiMounted&&<div className="fixed inset-0 z-[110] bg-[#F5F3EF] motion-reduce:!transition-none" style={{clipPath:`circle(${aiOpen?'150vmax':'3vmax'} at ${aiOrigin})`,opacity:aiOpen?1:0.65,visibility:aiOpen?'visible':'hidden',pointerEvents:aiOpen?'auto':'none',transition:aiOpen?'clip-path 650ms cubic-bezier(.35,0,.2,1), opacity 350ms ease':'clip-path 520ms cubic-bezier(.4,0,.2,1), opacity 450ms ease, visibility 0s 520ms'}} role="dialog" aria-hidden={!aiOpen} inert={!aiOpen} aria-modal={aiOpen} aria-label="AI 行程助手">
+            <AiLocalPanel key={itinerary.trip.startDate+':'+itinerary.trip.title} production day={activeDay} tripDays={itinerary.days} tripKey={'production:'+itinerary.trip.startDate+':'+itinerary.trip.title} auto={!!aiAutoByDate[activeDay.date]} autoByDate={aiAutoByDate} onSelectDate={selectAiDate} onClose={()=>setAiOpen(false)} onViewItinerary={(date,id)=>{selectAiDate(date);setJourneyView('actual');setViewMode('timeline');setAiOpen(false);setAiHighlight(id??null);}} onApply={applyAiDay}/>
+          </div>}
+        </>}
         <ShareImportSheet
           isOpen={isAdmin && isShareOpen}
           currentTrip={itinerary}

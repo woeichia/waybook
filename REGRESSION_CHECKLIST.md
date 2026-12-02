@@ -1,0 +1,20 @@
+# V5.1 production release gate
+
+## Before deployment
+- [ ] Fresh full itinerary backup, current backend scripts, existing production deployment version and previous Git commit recorded.
+- [ ] Installer reports success; run `bun run build` successfully with installed dependencies. No environment file or credential committed.
+- [ ] Correct production Apps Script project and same /exec URL selected; replace all three supplied full scripts, preserve properties and other files.
+
+## Real production smoke test (no feature expansion)
+1. **Family access / administrator security:** open normal Waybook on a non-admin browser; family itinerary, photos and memories load and no AI bubble or history is visible. Log in with the normal administrator login and verify the AI bubble appears without a second Google sign-in. Log out after checking AI; bubble closes/disappears and requires re-authentication. Expiry remains 12 hours.
+2. **One AI edit:** on the actual trip, ask for a date other than the current one and verify correct itinerary context. Add or change a harmless activity on the correct day, verify exact map result, inspect the actual saved-plan warning if routing is pending, confirm, click 查看更新後的行程, and ensure only intended data changes. Undo or restore this test change before publishing if not wanted. Check that fixed appointments, event IDs and photo/video links are preserved. Keep the normal manual editor usable.
+3. **Draft recovery / publish:** before publishing, verify another family device still shows the previous published version. On the admin browser confirm the desired final plan, resolve pending timings as needed, and use the original 發佈行程及照片 button (choose whether to notify family). Verify a second family device receives the correct itinerary and media. Confirm that the normal PWA update banner/notification works on installed devices. No forced cache clearing that would erase local data.
+
+If any security, incorrect itinerary mutation, photo loss, conflict, build or publish failure occurs, disable production AI and/or roll back using README_INSTALL.md. Do not accept a mock test as live verification.
+
+## Automated verification included
+- `node test_backend.cjs` — original mock AI/core regression suite (no paid calls).
+- `node test_production_dispatch.cjs` — mocked actual Code.gs dispatcher/12-hour session validation, invalid/expired/family/legacy rejection, no AI receipt caching, existing publish dispatch, logout and production disable switch.
+- `node test_frontend_logic.cjs PATH_TO_INSTALLED_REPO` — pure TS utility checks with installed TypeScript. No browser or live API calls.
+
+Existing beta smoke tests previously accepted: conversation memory, genuine web search, follow-up search suppression, full-trip understanding, cross-date edit, dedicated preview, local persistence. Continue to preserve these. New Maps route details are preview-only in production; pending-route handling and cloud conversation sync improvements deferred.

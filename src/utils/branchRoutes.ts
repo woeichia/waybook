@@ -17,12 +17,13 @@ export function cleanDay(day: ItineraryDay): ItineraryDay {
   const groups=(day.optionalGroups??[]).filter(g=>{const i=day.stops.findIndex(s=>s.id===g.eventIds[0]);return i>=0 && day.stops[i+1]?.id===g.eventIds[1];});
   const result={...day,optionalGroups:groups};
   const valid=edges(result);
-  return {...result,travelRoutes:(day.travelRoutes??[]).filter(r=>valid.some(e=>e.fromEventId===r.fromEventId&&e.toEventId===r.toEventId))};
+  return {...result,travelRoutes:(day.travelRoutes??[]).filter(r=>valid.some(e=>e.fromEventId===r.fromEventId&&e.toEventId===r.toEventId)),...(day.pendingRouteModes?{pendingRouteModes:Object.fromEntries(Object.entries(day.pendingRouteModes).filter(([k])=>valid.some(e=>JSON.stringify([e.fromEventId,e.toEventId])===k)))}:{})};
 }
 export const modes: Record<string,string>={car:'開車',charter:'包車',mrt:'捷運',walking:'步行',train:'火車',hsr:'高鐵',flight:'飛機',mixed:'轉乘',bus:'公車',taxi:'計程車',ferry:'渡輪'};
 export function routeModes(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop):string[] {
  const r=day.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id);
- return r?.transportModes?.length?r.transportModes:r?.transportMode?[r.transportMode]:[];
+ const planned=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
+ return r?.transportModes?.length?r.transportModes:r?.transportMode?[r.transportMode]:planned?[planned]:[];
 }
 export function routeVisible(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop):boolean {
  const groups=day.optionalGroups?.filter(g=>g.eventIds.includes(a.id)||g.eventIds.includes(b.id))??[];
@@ -138,5 +139,7 @@ export function routeInstructions(day:ItineraryDay,a:ItineraryStop,b:ItinerarySt
  const text=r?.notes?.trim()||(linear?a.transitToNext?.trim():'')||'';
  const mode=routeModes(day,a,b).map(m=>modes[m]??m).join(' ＋ ');
  const cleaned=hideDuration?withoutTravelDuration(text):text;
+ const planned=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
+ if(!r&&planned&&!text)return `${planned==='mrt'?'大眾交通':modes[planned]??planned}（路線待確認）`;
  return cleaned||mode;
 }

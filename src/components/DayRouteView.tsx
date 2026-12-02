@@ -5,7 +5,7 @@ import { TransportDisclosure } from './TransportDisclosure';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, MapPin, Navigation } from 'lucide-react';
 import type { ItineraryDay } from '../types/itinerary';
-import { buildFullDayMapsUrl, buildStopMapsUrl } from '../utils/itinerary';
+import { buildFullDayMapsUrl, buildStopMapsUrl, pendingRouteMapsUrl } from '../utils/itinerary';
 import { CategoryBadge } from './CategoryBadge';
 
 interface DayRouteViewProps {
@@ -49,6 +49,7 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
             const duration=next?routeMinutes(day,stop,next):undefined;
             const notes=next?routeInstructions(day,stop,next):'';
             const modeKeys=next?routeModes(day,stop,next):[];
+            const liveLink=next?pendingRouteMapsUrl(day,stop,next):undefined;
             return (
               <li key={stop.id} className="relative flex gap-3.5">
                 <div className="flex flex-col items-center">
@@ -80,7 +81,7 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
                     </div>
 
                     <a
-                      href={buildStopMapsUrl(stop.mapQuery)}
+                      href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`Open ${stop.title} in Google Maps`}
@@ -91,6 +92,7 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
                   </div>
 
                   {!isLast&&(notes||modeKeys.length>0||duration!=null)&&<TransportDisclosure key={JSON.stringify([stop.id,next?.id])} text={notes} modeKeys={modeKeys} enabled duration={duration}/>}
+                  {liveLink&&<a className="inline-flex gap-1 items-center mt-1 text-xs text-[#1F3FB0] underline" href={liveLink} target="_blank" rel="noopener noreferrer">Google Maps 即時路線 <ArrowUpRight className="w-3 h-3"/></a>}
                 </motion.div>
               </li>
             );

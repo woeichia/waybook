@@ -1,3 +1,4 @@
+import { FoodOptionsEditor } from './FoodOptionsEditor';
 import { cleanDay, edges, modes } from '../utils/branchRoutes';
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Camera, Check, CopyPlus, Plus, Trash2, X } from 'lucide-react';
@@ -7,6 +8,8 @@ import { applyPlanTimes, clock, eventDuration, planStops, type PlannerInputs } f
 import type { RoutePlanResponse, RouteStop } from '../utils/routePlanning';
 
 interface Props {
+  renderLocalTiming?:(stop:ItineraryStop,day:ItineraryDay,update:(patch:Partial<ItineraryStop>)=>void)=>React.ReactNode;
+  renderLocalMaps?:(stop:ItineraryStop,day:ItineraryDay)=>React.ReactNode;
   data: ItineraryData;
   dayIndex: number;
   onChange: (data: ItineraryData) => void;
@@ -22,7 +25,7 @@ function Field({ label, value, onChange, rows }: { label: string; value: string;
     {rows ? <textarea className={`${inputClass} mt-1 resize-y`} rows={rows} value={value} onChange={e => onChange(e.target.value)} /> : <input className={`${inputClass} mt-1`} value={value} onChange={e => onChange(e.target.value)} />}
   </label>;
 }
-export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEventPhotos, onEstimateRoutes, photoEventIds = [], onClose }: Props) {
+export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEventPhotos, onEstimateRoutes, photoEventIds = [], onClose, renderLocalMaps, renderLocalTiming }: Props) {
   const day = data.days[dayIndex];
   const [expanded, setExpanded] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -45,7 +48,7 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
   const updateDay = (patch: Partial<ItineraryDay>) => {
     onChange({ ...data, days: data.days.map((d, i) => i === dayIndex ? cleanDay({ ...d, ...patch }) : d) });
   };
-  const updateStop = (id: string, patch: Partial<ItineraryStop>) => updateDay({ stops: day.stops.map(s => s.id === id ? { ...s, ...patch } : s), ...((patch.mapQuery!==undefined||patch.locationName!==undefined)?{travelRoutes:day.travelRoutes?.filter(r=>r.fromEventId!==id&&r.toEventId!==id)}:{}) });
+  const updateStop = (id: string, patch: Partial<ItineraryStop>) => updateDay({ stops: day.stops.map(s => s.id === id ? { ...s, ...patch, ...((patch.mapQuery!==undefined||patch.locationName!==undefined)?{localPlaceId:undefined,localQuery:undefined}:{}) } : s), ...((patch.mapQuery!==undefined||patch.locationName!==undefined)?{travelRoutes:day.travelRoutes?.filter(r=>r.fromEventId!==id&&r.toEventId!==id)}:{}) });
   const addStop = () => {
     const id = `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     updateDay({ stops: [...day.stops, { id, time: '10:00 AM', title: '新景點', category: 'Sightseeing', description: '', image: '', locationName: '', mapQuery: '', transitToNext: '' }] });
@@ -147,12 +150,14 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
       <button type="button" aria-label="下移" disabled={index === day.stops.length - 1} className="p-1.5 disabled:opacity-25" onClick={() => moveStop(index,1)}><ArrowDown size={15}/></button>
       <button type="button" aria-label="展開編輯" className="text-xs text-[#1F3FB0]" onClick={() => setExpanded(expanded === stop.id ? null : stop.id)}>{expanded === stop.id ? '收起' : '編輯'}</button></div>
       {expanded === stop.id && <div className="mt-3 pt-3 border-t border-black/10 space-y-3">
-        <div className="grid grid-cols-2 gap-2"><Field label="時間" value={stop.time} onChange={v => updateStop(stop.id, { time: v })}/><label className="text-xs font-medium text-[#5E5A52]">類別<select value={stop.category} className={`${inputClass} mt-1`} onChange={e => updateStop(stop.id, { category: e.target.value })}>{Array.from(new Set(['Sightseeing','Food','Hotel','Transport',stop.category])).map(c => <option key={c}>{c}</option>)}</select></label></div>
+        <div className="grid grid-cols-2 gap-2">{renderLocalTiming ? <div className="col-span-2">{renderLocalTiming(stop,day,patch=>updateStop(stop.id,patch))}</div> : <Field label="時間" value={stop.time} onChange={v => updateStop(stop.id, { time: v })}/>}<label className="text-xs font-medium text-[#5E5A52]">類別<select value={stop.category} className={`${inputClass} mt-1`} onChange={e => updateStop(stop.id, { category: e.target.value })}>{Array.from(new Set(['Sightseeing','Food','Hotel','Transport',stop.category])).map(c => <option key={c}>{c}</option>)}</select></label></div>
         <Field label="景點 / 活動名稱" value={stop.title} onChange={v => updateStop(stop.id, { title: v })}/>
         <Field label="詳細說明" value={stop.description} rows={3} onChange={v => updateStop(stop.id, { description: v })}/>
         <Field label="位置文字" value={stop.locationName} onChange={v => updateStop(stop.id, { locationName: v })}/>
         <Field label="Google Maps 搜尋名稱 / 地址" value={stop.mapQuery} onChange={v => updateStop(stop.id, { mapQuery: v })}/>
+        {renderLocalMaps?.(stop,day)}
         <Field label="前往下一站交通說明" value={stop.transitToNext} onChange={v => updateStop(stop.id, { transitToNext: v })}/>
+        {(stop.category==='Food'||stop.foodOptions?.length) ? <FoodOptionsEditor key={stop.id} day={day} stop={stop} onSave={options=>updateStop(stop.id,{foodOptions:options,selectedFoodOptionId:options.some(o=>o.id===stop.selectedFoodOptionId&&JSON.stringify(o)===JSON.stringify(stop.foodOptions?.find(x=>x.id===o.id)))?stop.selectedFoodOptionId:null})}/> : null}
         {(() => {const group=day.optionalGroups?.find(g=>g.eventIds.includes(stop.id));return group?<button type="button" className="text-xs text-[#1F3FB0]" onClick={()=>updateDay({optionalGroups:day.optionalGroups?.filter(g=>g!==group)})}>解除備選組合（保留兩個活動）</button>:<button type="button" className="rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0] disabled:opacity-40" onClick={()=>{const id=`stop-${crypto.randomUUID()}`;const stops=[...day.stops];stops.splice(index+1,0,{id,time:stop.time,title:'新備選景點',category:stop.category,description:'',image:'',locationName:'',mapQuery:'',transitToNext:''});updateDay({stops,optionalGroups:[...(day.optionalGroups??[]),{eventIds:[stop.id,id],selectedEventId:null}]});setExpanded(id);}}>新增備選行程</button>})()}
         <Field label="圖片網址 (可貼入 HTTPS 連結)" value={stop.image} onChange={v => updateStop(stop.id, { image: v })}/>
         <div className="flex flex-wrap gap-2"><button type="button" onClick={() => {setPhotoStop(stop.id);photoRef.current?.click();}} className="rounded-xl px-3 py-2 text-xs bg-[#E8ECFA] text-[#1F3FB0] flex items-center gap-1"><Camera size={15}/>上傳本機照片</button>

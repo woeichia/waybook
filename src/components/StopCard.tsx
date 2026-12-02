@@ -18,7 +18,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, customPhotoUrl, onSele
     const rect = cardRef.current?.getBoundingClientRect();
     if (rect) onSelect(stop, rect);
   };
-  const mapsUrl = buildStopMapsUrl(stop.mapQuery);
+  const mapsUrl = buildStopMapsUrl(stop.mapQuery,stop.localPlaceId);
 
   return (
     <article data-waybook-stop-id={stop.id} ref={cardRef} className={`${compact?'h-full flex flex-col':''} rounded-3xl bg-[#F4F2ED] p-3.5 shadow-sm ring-1 ring-black/[0.06] transition-[transform,box-shadow] duration-150 hover:shadow-md active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1F3FB0]`}

@@ -1,0 +1,17 @@
+# Waybook V5.1 production integration candidate — 2026-12-02
+
+Authoritative frontend baseline: `waybook(2).rar` plus V5.0.4, V5.0.5, V5.0.5.1, V5.0.5.2, V5.0.5.3 installers in order. Authoritative production dispatcher: user-provided `lastestcode.gs`. Latest beta AI/Maps backend: V5.0.5.2 ZIP. The patch changes only the manifest-listed frontend files and documentation; complete backend scripts are supplied separately. Local preview remains intact. Existing GitHub Actions Pages workflow unchanged.
+
+## Production architecture
+
+`App.tsx` mounts the dedicated `AiLocalPanel` only with a real 12-hour admin session, cloud loaded, and the existing GitHub Pages origin. The same actual working itinerary feeds full-trip context, selected-date proposals, and the existing manual editor. Date changes, fixed reservation constraints, event IDs, photos, videos and existing route data are protected. AI confirmation validates the current day before updating; publishing still uses existing `publishCloud` with revision check, galleries and push preferences. `mapsCloudTest.ts` routes production requests through `driveCloud.ts` with the existing admin credential. `Code.gs` enforces server-issued admin sessions for production AI/Maps; `WaybookAI.gs` independently checks the production session. No paid-service responses enter public write receipts; production cloud conversation sync denied. Local beta authentication remains isolated.
+
+`aiProductionCommit.ts` converts a calculated proposal into a persistable plan, retains known pre-existing routes, selected Place IDs, accepted search strings, existing event metadata and fixed appointments, and marks newly fetched routes as pending rather than storing API response content permanently. Preview discloses the actual saved plan. Pending route mode and Place ID survive JSON validation, and external Google Maps directions are available for resolved endpoints. The original manual editor remains separate; pending restaurant selection may retry known routes and then retain the chosen option without saving fresh API details.
+
+Admin draft is stored separately on this browser with expected cloud revision and offered for recovery after login; conflict does not overwrite newer shared data. Local browser history is not encrypted, and the existing same-device working itinerary behaviour is retained. No new cloud chat sharing. Existing PWA update workflow unchanged except the visible V5.1 version label.
+
+## Release gate
+
+V5.1 source candidate prepared and checked in static/mocked/pure utility tests only. No live deployment, real React build or browser/production publishing verified here. User must perform build, administrator access/expiry, one AI edit and real publish smoke test. Preserve all accepted beta functionality, family passcode, media, social, push, fixed reservations and original manual workflow. Use the emergency Script Property `WAYBOOK_AI_PRODUCTION_DISABLED=true` if production AI needs disabling. No further feature expansion before release.
+
+Deferred: private cloud sync, document attachments, broad multi-day edits, automatic resolution of upstream pending route prerequisites, more elaborate animations, long-term route data design and comprehensive live device regression.

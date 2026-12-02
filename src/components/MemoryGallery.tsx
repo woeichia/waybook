@@ -54,7 +54,7 @@ export function MemoryGallery({stopId,photos,onSave,readOnly,onSound}:Props) {
     if(!viewer||!source||!target||!target.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return null;
     const a=fitRect(source),b=fitRect(target);if(!a.width||!a.height||!b.width||!b.height)return null;
     const ghost=document.createElement('img');ghost.src=target.currentSrc||target.src;ghost.alt='';ghost.className='wb-memory-flight';ghost.setAttribute('aria-hidden','true');
-    Object.assign(ghost.style,{left:`${b.left}px`,top:`${b.top}px`,width:`${b.width}px`,height:`${b.height}px`});
+    Object.assign(ghost.style,{position:'fixed',pointerEvents:'none',zIndex:'150',transformOrigin:'top left',objectFit:'contain',left:`${b.left}px`,top:`${b.top}px`,width:`${b.width}px`,height:`${b.height}px`});
     document.body.appendChild(ghost);viewer.style.opacity='0';
     const from={transform:`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`},to={transform:'none'};
     const anim=ghost.animate(reverse?[to,from]:[from,to],{duration:reverse?300:360,easing:'cubic-bezier(.22,.8,.24,1)',fill:'both'});

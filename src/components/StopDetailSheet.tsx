@@ -1,3 +1,5 @@
+import { FoodOptions } from './FoodOptions';
+import type { ItineraryDay } from '../types/itinerary';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Clock, Images, Loader2, MapPin, Navigation, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { PhotoSwipeStage } from './PhotoSwipeStage';
@@ -14,6 +16,10 @@ import { VideoPlayerLab } from './VideoPlayerLab';
 import type { UiSoundKind } from '../utils/uiSounds';
 
 interface StopDetailSheetProps {
+  foodDay?:ItineraryDay;
+  onSelectFood?:(id:string)=>void;
+  foodPreview?:boolean;
+  localFoodAdder?:React.ReactNode;
   stop: ItineraryStop | null;
   gallery: string[];
   memoryPhotos: MemoryPhoto[];
@@ -27,7 +33,7 @@ interface StopDetailSheetProps {
   notificationSection?: 'memory'|'video'|null;
 }
 
-export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection }) => {
+export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, localFoodAdder }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventHeaderRef = useRef<HTMLDivElement>(null);
@@ -43,7 +49,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
   const eventSheetRef = useRef<HTMLDivElement>(null);
   const eventBackdropRef = useRef<HTMLDivElement>(null);
   const suppressClickUntil=useRef(0);
-  const edgeStateRef = useRef<{startX:number;startY:number;direction:'up'|'down'|null;amount:number;top:boolean;bottom:boolean}|null>(null);
+  const edgeStateRef = useRef<{startX:number;startY:number;direction:'up'|'down'|null;amount:number;top:boolean;bottom:boolean;memoryRail:boolean}|null>(null);
   const [position, setPosition] = useState(0);
   const positionRef=useRef(0);positionRef.current=position;
   const [busy, setBusy] = useState(false);
@@ -167,7 +173,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
     sheet.style.overflowY='auto';
     sheet.style.overscrollBehaviorY='contain';
     const floatingClose=sheet.querySelector<HTMLElement>('[data-motion-v2-close]');
-    const updateClose=()=>{if(floatingClose)floatingClose.style.visibility=panel.scrollTop>60?'visible':'hidden';};
+    const updateClose=()=>{if(floatingClose)floatingClose.style.visibility=panel.scrollTop>60?'visible':'hidden';const bottom=panel.scrollHeight-panel.clientHeight-panel.scrollTop<=4;for(const rail of panel.querySelectorAll<HTMLElement>('[data-waybook-memory-rail]'))if(typeof CSS!=='undefined'&&CSS.supports('touch-action','pan-x pan-up'))rail.style.touchAction=bottom?'pan-x pan-up':'';};
     panel.addEventListener('scroll',updateClose,{passive:true});updateClose();
 
     const scrim=backdrop.querySelector<HTMLElement>('[data-motion-scrim]')!;
@@ -191,15 +197,16 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
       const videoSurface=inlineVideo && e.touches[0] && e.touches[0].clientY < inlineVideo.getBoundingClientRect().bottom-Math.min(80,inlineVideo.clientHeight*.4);
       if(e.touches.length!==1||closingRef.current||pendingBackRef.current||(el.closest(excluded)&&!coverButton&&!videoPoster&&!videoSurface&&!memoryRail)){edgeStateRef.current=null;return;}
       const t=e.touches[0];if(t.clientX<=35){edgeStateRef.current=null;return;}const bottom=panel.scrollHeight-panel.clientHeight-panel.scrollTop<=3;
-      edgeStateRef.current={startX:t.clientX,startY:t.clientY,direction:null,amount:0,top:!memoryRail&&panel.scrollTop<=3,bottom};
+      edgeStateRef.current={startX:t.clientX,startY:t.clientY,direction:null,amount:0,top:!memoryRail&&panel.scrollTop<=3,bottom,memoryRail:!!memoryRail};
     };
     const touchMove=(e:TouchEvent)=>{
       const state=edgeStateRef.current;
       if(!state||e.touches.length!==1||closingRef.current||pendingBackRef.current)return;
       const t=e.touches[0];const dx=t.clientX-state.startX,dy=t.clientY-state.startY;
       if(!state.direction){
-        if(Math.abs(dx)>Math.abs(dy)*1.25&&Math.abs(dx)>18){edgeStateRef.current=null;return;}
-        if(Math.abs(dy)<10)return;
+        if(Math.abs(dx)>Math.abs(dy)*1.25&&Math.abs(dx)>(state.memoryRail?8:18)){edgeStateRef.current=null;return;}
+        if(Math.abs(dy)<(state.memoryRail&&state.bottom?4:10))return;
+        if(state.memoryRail&&Math.abs(dy)<Math.abs(dx)*1.2)return;
         const dir=dy>0?'down':'up';
         if(!((dir==='down'&&state.top)||(dir==='up'&&state.bottom))){edgeStateRef.current=null;return;}
         state.direction=dir;
@@ -225,17 +232,17 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
       }
     };
     for(const target of [panel]) target.addEventListener('touchstart',touchStart,{passive:true});
-    for(const target of [panel]) target.addEventListener('touchmove',touchMove,{passive:false});
+    for(const target of [panel]) target.addEventListener('touchmove',touchMove,{passive:false,capture:true});
     for(const target of [panel]) target.addEventListener('touchend',touchEnd,{passive:true});
     const touchCancel=()=>{cancelFrame();edgeStateRef.current=null;if(closingRef.current||pendingBackRef.current)return;
       sheet.style.transition='transform 260ms cubic-bezier(.2,.8,.2,1)';
       sheet.style.transform='';sheet.style.borderRadius='';scrim.style.transition='opacity 260ms ease-out';scrim.style.opacity='';};
     for(const target of [panel]) target.addEventListener('touchcancel',touchCancel,{passive:true});
     return()=>{
-      for(const target of [panel]) {target.removeEventListener('touchstart',touchStart);target.removeEventListener('touchmove',touchMove);
+      for(const target of [panel]) {target.removeEventListener('touchstart',touchStart);target.removeEventListener('touchmove',touchMove,true);
       target.removeEventListener('touchend',touchEnd);target.removeEventListener('touchcancel',touchCancel);}
       cancelFrame();scrim.style.opacity='';scrim.style.transition='';
-      panel.removeEventListener('scroll',updateClose);sheet.style.transform='';sheet.style.transition='';sheet.style.borderRadius='';sheet.style.opacity='';sheet.style.overflowY=priorOverflowY;sheet.style.overscrollBehaviorY=priorOverscroll;backdrop.style.backgroundColor='';backdrop.style.transition='';
+      panel.removeEventListener('scroll',updateClose);for(const rail of panel.querySelectorAll<HTMLElement>('[data-waybook-memory-rail]'))rail.style.touchAction='';sheet.style.transform='';sheet.style.transition='';sheet.style.borderRadius='';sheet.style.opacity='';sheet.style.overflowY=priorOverflowY;sheet.style.overscrollBehaviorY=priorOverscroll;backdrop.style.backgroundColor='';backdrop.style.transition='';
     };
   },[stop?.id]);
 
@@ -303,11 +310,13 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
           <div className="mt-2 flex gap-1.5 text-xs text-[#5E5A52]"><MapPin className="w-3.5 h-3.5 text-[#1F3FB0]"/>{stop.locationName}</div>
           {stop.description && <p className="mt-4 text-sm leading-relaxed text-[#3F3D38]">{stop.description}</p>}
           {stop.transitToNext.trim() && <div className="mt-4 rounded-xl bg-[#EDEBE6] p-3 flex gap-2 text-xs text-[#5E5A52]"><Navigation className="w-4 h-4 text-[#1F3FB0] shrink-0"/>前往下一站：{stop.transitToNext}</div>}
+          {stop.foodOptions?.length ? <FoodOptions key={stop.id} stop={stop} day={foodDay} onSelect={onSelectFood} allowPending={foodPreview}/> : null}
+          {localFoodAdder}
           <div ref={memoryAnchor} className="scroll-mt-4"/>
           <MemoryGallery stopId={stop.id} photos={memoryPhotos} onSave={onSaveMemories} readOnly={readOnly} onSound={onMemorySound}/>
           {!readOnly && <VideoPublishPanel stopId={stop.id}/>}
           <div ref={videoAnchor} className="scroll-mt-4"/>
-          <CloudVideoGallery stopId={stop.id} readOnly={readOnly} posterSrc={images[0] || undefined} posterTitle={stop.title}/>
+          {foodPreview?<div className="mt-5 border-t border-black/10 pt-4 text-xs text-[#5E5A52]">回憶短片 · 本機測試不連接雲端影片</div>:<CloudVideoGallery stopId={stop.id} readOnly={readOnly} posterSrc={images[0] || undefined} posterTitle={stop.title}/> }
           {!readOnly && <VideoPlayerLab/>}
           <div className="mt-5 pt-4 border-t border-black/10 space-y-3">
             {!readOnly && <>
@@ -320,7 +329,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
             {showingOriginal && <p className="text-xs text-[#5E5A52]">尚未上傳照片，目前顯示內建景點圖片。上傳後第一張會取代封面。</p>}
             {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
             </>}
-            <a href={buildStopMapsUrl(stop.mapQuery)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-[#1F3FB0] text-white flex items-center justify-center gap-2 text-sm font-semibold">在 Google Maps 開啟導航 <ArrowUpRight className="w-4 h-4"/></a>
+            <a href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-[#1F3FB0] text-white flex items-center justify-center gap-2 text-sm font-semibold">在 Google Maps 開啟導航 <ArrowUpRight className="w-4 h-4"/></a>
           </div>
         </div>
       </div>
