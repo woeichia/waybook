@@ -12,5 +12,7 @@ export function LiveRoute552({preview,showDuration=true}:{preview:LiveRoutePrevi
  const at=departure&&!Number.isNaN(departure.getTime())?clock(departure):'';
  const actualModes=preview.route.transportModes?.map(m=>modes[m]??m).join(' ＋ ');
  const queried=clock(new Date(preview.receivedAt));
+ // Timeline displays a concise transit summary, not turn-by-turn instructions or timestamps.
+ if(!showDuration){const transit=text.split(/[；;\n]/).filter(s=>/→|(?:搭乘|轉乘).*(?:線|站)/.test(s)).slice(0,3).join('；');return <div className="mt-1 text-[11px] text-[#1F3FB0]">{transit&&<p>{transit.slice(0,150)}</p>}<p className="text-[#776953]">即時路線預覽</p></div>;}
  return <div className="mt-1 border-t border-black/10 pt-1 text-[11px] text-[#1F3FB0] leading-relaxed break-words"><p><span translate="no" className="whitespace-nowrap text-xs font-normal text-[#5E5E5E]">Google Maps</span><span className="font-medium">{label.slice("Google Maps".length)}</span></p>{actualModes&&<p>{actualModes}</p>}{text&&<p>{text}</p>}<p className="text-[#776953]">{at?`查詢出發 ${at} · `:''}查詢於 {queried} · 僅本機暫時顯示，未儲存</p></div>;
 }

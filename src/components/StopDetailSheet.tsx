@@ -22,6 +22,8 @@ interface StopDetailSheetProps {
   foodDay?:ItineraryDay;
   onSelectFood?:(id:string)=>void;
   foodPreview?:boolean;
+  foodPreviewId?:string|null;
+  onPreviewFood?:(id:string|null)=>void;
   production?:boolean;
   localFoodAdder?:React.ReactNode;
   stop: ItineraryStop | null;
@@ -37,7 +39,7 @@ interface StopDetailSheetProps {
   notificationSection?: 'memory'|'video'|null;
 }
 
-export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, production = false, localFoodAdder }) => {
+export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, foodPreviewId, onPreviewFood, production = false, localFoodAdder }) => {
   useSyncExternalStore(subscribeLiveRoutes,liveRouteRevision,liveRouteRevision);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -323,7 +325,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
              {visible.map(x=><div key={x.next.id}><div className="flex items-center gap-1"><span className="flex-1">{x.next.title}</span>{x.link&&<RouteLink552 link={x.link}/>}</div>{x.saved?.notes&&(!x.live||x.saved.durationMinutes!=null)&&x.saved.notes!==stop.transitToNext&&<p>{x.saved.notes}</p>}{x.live&&<LiveRoute552 preview={x.live}/>}</div>)}
             </div>:null;
           })()}
-          {stop.foodOptions?.length ? <FoodOptions key={stop.id} stop={stop} day={foodDay} onSelect={onSelectFood} allowPending={foodPreview}/> : null}
+          {stop.foodOptions?.length ? <FoodOptions key={stop.id} stop={stop} day={foodDay} onSelect={onSelectFood} allowPending={foodPreview} previewId={foodPreviewId} onPreview={onPreviewFood?(id)=>{onPreviewFood(id);if(id!==null)requestClose();}:undefined}/> : null}
           {localFoodAdder}
           <div ref={memoryAnchor} className="scroll-mt-4"/>
           <MemoryGallery stopId={stop.id} photos={memoryPhotos} onSave={onSaveMemories} readOnly={readOnly} onSound={onMemorySound}/>

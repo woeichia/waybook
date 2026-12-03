@@ -1,3 +1,11 @@
+# V5.1.5.3 acceptance
+
+- [ ] Restaurant cards show summary only and no turn-by-turn text.
+- [ ] Preview opens Day Route with correct restaurant and branch-specific routes; Timeline shows concise route without duration.
+- [ ] Cancel restores actual selection; re-open details to inspect other options.
+- [ ] Actual selection, fixed reservations, media and published JSON unchanged by preview.
+- [ ] Live estimates expire as before.
+
 # V5.1.5.2 — Navigation and route display checks
 
 ## Automated checks on reconstructed V5.1.5.1 production baseline

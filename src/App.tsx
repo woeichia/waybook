@@ -7,7 +7,7 @@ import { PendingRouteReview511 } from './components/PendingRouteReview511';
 import { saveManualPlace,addManualFood,scheduleManualDay } from './utils/manualProduction511';
 import { selectFoodOption, foodWarnings } from './utils/foodOptions';
 import { AiLocalPanel } from './components/AiLocalPanel';
-import { retrySelectedFood } from './utils/branchRouteRefresh';
+import { retrySelectedFood, selectPreviewFood } from './utils/branchRouteRefresh';
 import { productionCommit } from './utils/aiProductionCommit';
 import { scheduleDay } from './utils/durationSchedule';
 import type { ItineraryDay } from './types/itinerary';
@@ -100,6 +100,9 @@ export default function App() {
   const [routePreview, setRoutePreview] = useState<RoutePreview>({});
   const [journeyView, setJourneyView] = useState<'actual'|'plan'>('actual');
   const [planPreview, setPlanPreview] = useState<RoutePreview>({});
+  const [foodViewPreview,setFoodViewPreview]=useState<Record<string,{stopId:string;optionId:string}>>({});
+  // Personal view state only; any real itinerary edit/reload invalidates prior previews.
+  useEffect(()=>{setFoodViewPreview({});},[itinerary]);
   const [viewMode, setViewMode] = useState<ItineraryViewMode>('timeline');
   const [selectedStop, setSelectedStop] = useState<ItineraryStop | null>(null);
   const [noticeId,setNoticeId]=useState(readUpdateLink);
@@ -123,8 +126,10 @@ export default function App() {
     if (selectedStopRef.current) return;
     selectedSourceRef.current = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
     window.history.pushState({waybookNav:true,day:selectedDayIndex,layer:'event'},'',window.location.href);
-    selectedStopRef.current = stop;
-    setSelectedStop(stop);
+    // A projected restaurant card must never become the actual editable stop.
+    const original=itineraryRef.current.days.flatMap(d=>d.stops).find(s=>s.id===stop.id)??stop;
+    selectedStopRef.current = original;
+    setSelectedStop(original);
   };
   const closePostcard = () => {
     selectedStopRef.current = null;
@@ -731,7 +736,19 @@ export default function App() {
     return true;
   };
   // A read-only projection of the saved plan: do not modify persisted confirmations.
-  const displayDay = activeDay && journeyView==='plan' ? {...activeDay,optionalGroups:activeDay.optionalGroups?.map(g=>({...g,selectedEventId:null}))} : activeDay;
+  const baseDisplayDay = activeDay && journeyView==='plan' ? {...activeDay,optionalGroups:activeDay.optionalGroups?.map(g=>({...g,selectedEventId:null}))} : activeDay;
+  const foodPreviewKey=JSON.stringify([journeyView,activeDay?.date]);
+  const foodChoice=foodViewPreview[foodPreviewKey];
+  const previewOption=baseDisplayDay?.stops.find(s=>s.id===foodChoice?.stopId)?.foodOptions?.find(o=>o.id===foodChoice?.optionId);
+  const displayDay=baseDisplayDay&&foodChoice&&previewOption?selectPreviewFood(baseDisplayDay,foodChoice.stopId,foodChoice.optionId):baseDisplayDay;
+  const clearFoodPreview=()=>setFoodViewPreview(old=>{const next={...old};delete next[foodPreviewKey];return next;});
+  const showFoodPreview=(id:string|null)=>{
+    if(!selectedStop)return;
+    if(id===null){clearFoodPreview();return;}
+    if(!activeDay?.stops.some(s=>s.id===selectedStop.id&&s.foodOptions?.some(o=>o.id===id)))return;
+    setFoodViewPreview(old=>({...old,[foodPreviewKey]:{stopId:selectedStop.id,optionId:id}}));
+    setViewMode('route');
+  };
   const displayedPreview = journeyView==='plan'?planPreview:routePreview;
   const previewChoice = (ids:[string,string],id:string|null) => {
     if(!displayDay || (id!==null&&!ids.includes(id)) || displayDay.optionalGroups?.find(g=>g.eventIds[0]===ids[0])?.selectedEventId) return;
@@ -830,6 +847,7 @@ export default function App() {
                photoEventIds={[...new Set([...Object.keys(cloudPhotoIds).filter(id => cloudPhotoIds[id]?.length), ...Object.keys(photoGalleries).filter(id => photoGalleries[id]?.length), ...Object.keys(cloudMemoryRefs).filter(id=>cloudMemoryRefs[id]?.length), ...Object.keys(memoryGalleries).filter(id=>memoryGalleries[id]?.length)])]}
                onPhoto={async (id, photo) => { try { await handleSaveGallery(id, [photo, ...(photoGalleries[id] ?? []).slice(1)]); return true; } catch { return false; } }} onClose={() => setIsEditOpen(false)} />}
             {(journeyView==='plan'||itinerary.days.some(day=>day.optionalGroups?.some(g=>g.selectedEventId)))&&<div className="mt-3 mb-2 flex justify-end"><label className="sr-only" htmlFor="journey-view">行程顯示模式</label><select id="journey-view" value={journeyView} onChange={e=>{setJourneyView(e.target.value==='plan'?'plan':'actual');setPlanPreview({});}} className="rounded-full bg-[#F4F2ED] ring-1 ring-black/10 px-3 py-2 text-xs text-[#5E5A52]"><option value="actual">實際旅程</option><option value="plan">原始行程</option></select></div>}
+            {previewOption&&<div className="mb-2 flex items-center gap-2 rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0]" role="status"><span className="min-w-0 flex-1">餐廳預覽 · {previewOption.name}（未確認）</span><button type="button" className="shrink-0 min-h-9 underline" onClick={clearFoodPreview}>取消預覽</button></div>}
             <ViewToggle mode={viewMode} onChange={setViewMode} />
 
             <div className="mt-5" style={{perspective:'1100px',touchAction:'pan-y pinch-zoom'}}
@@ -878,7 +896,7 @@ export default function App() {
                     exit={{ opacity: 0, x: dayDirection * -26, rotateY: dayDirection * 24, scale: 0.97 }}
                     transition={{ duration: 0.33, ease: TACTILE_EASE }}
                   >
-                    {activeDay.optionalGroups?.length ? <BranchTimeline day={displayDay!} route preview={displayedPreview} onPreview={previewChoice} onConfirm={isAdmin&&journeyView==='actual'?confirmChoice:undefined}/> : <DayRouteView day={activeDay} />}
+                    {activeDay.optionalGroups?.length ? <BranchTimeline day={displayDay!} route preview={displayedPreview} onPreview={previewChoice} onConfirm={isAdmin&&journeyView==='actual'?confirmChoice:undefined}/> : <DayRouteView day={displayDay!} />}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -891,6 +909,8 @@ export default function App() {
           localFoodAdder={canUseAi&&journeyView==='actual'&&selectedStop?.category==='Food'&&!selectedStop.schedule?.fixedStart?(()=>{const d=itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop.id));const st=d?.stops.find(s=>s.id===selectedStop.id);return d&&st?<details key={st.id} className="mt-3 rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-sm font-semibold text-[#1F3FB0]">＋ 新增餐廳</summary><MapsLocalPanel key={JSON.stringify([st.id,d.stops,d.travelRoutes])} production food day={d} stop={st} onSaveProduction={(p,q,n,i,o)=>applyManualDay(d,addManualFood(d,st.id,p,n,q,i,o,crypto.randomUUID()))}/></details>:null;})():undefined}
           foodDay={itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
           foodPreview={canUseAi&&journeyView==='actual'&&!!selectedStop}
+          foodPreviewId={foodChoice&&foodChoice.stopId===selectedStop?.id&&previewOption?foodChoice.optionId:null}
+          onPreviewFood={selectedStop?.foodOptions?.length?showFoodPreview:undefined}
           onSelectFood={isAdmin&&journeyView==='actual' ? async (optionId)=>{
             if(!selectedStop||!checkAdminEdit()||aiFoodBusyRef.current)return;
             const stopId=selectedStop.id;

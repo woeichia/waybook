@@ -1,7 +1,7 @@
 import type { ItineraryData, ItineraryStop, ItineraryDay, TravelRoute } from '../types/itinerary';
 import { modes, edges } from './branchRoutes';
 
-export const AI_EXPORT_VERSION = '5.1.5.2';
+export const AI_EXPORT_VERSION = '5.1.5.3';
 const transportModes = Object.keys(modes).filter(m => m !== 'mixed');
 const pendingModes = ['walking', 'mrt', 'car', 'taxi', 'charter'] as const;
 const exampleStop = (id: string, title: string, category: string, time = '時間待定'): ItineraryStop => ({id,title,category,time,description:'',image:'',images:[],locationName:title,mapQuery:title,transitToNext:''});

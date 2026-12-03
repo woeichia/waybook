@@ -1,3 +1,9 @@
+# V5.1.5.3 — Compact restaurant cards and personal preview
+
+- Restaurant options show mode icons, inline directions and a single saved or live estimated duration. Detailed directions appear in Day Route.
+- Personal restaurant preview reuses selectPreviewFood; opens Day Route and synchronizes Timeline without modifying itinerary, scheduling or publishing. Cancel restores original display. One preview per day/view; itinerary changes clear previews.
+- Live route estimates remain temporary and are never persisted.
+
 # V5.1.5.2 — Navigation and route display correction
 
 - Distinguish location-only map pins from compact origin-to-destination directions icons on Timeline, Day Route, restaurant cards, and route editors. Links use precise saved Place IDs where available; no new Maps API requests are made by links.
