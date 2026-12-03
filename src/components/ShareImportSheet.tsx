@@ -14,6 +14,7 @@ import {
 import type { ItineraryData } from '../types/itinerary';
 import { SAMPLE_TRIP } from '../data/sampleTrip';
 import { buildShareUrl, validateItineraryData } from '../utils/itinerary';
+import { planningExport, aiFullBackup } from '../utils/aiExport514';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface ShareImportSheetProps {
@@ -35,30 +36,6 @@ const SAMPLE_PROMPTS = [
   '3-day Seoul art galleries, markets, and riverside walk for 3 travelers',
 ];
 
-
-/** Self-describing planning export; metadata is ignored by the itinerary importer. */
-function planningExport(data: ItineraryData) {
-  return {
-    ...data,
-    days: data.days.map(day => ({...day, optionalGroups: day.optionalGroups ?? [], travelRoutes: day.travelRoutes ?? []})),
-    waybookPlanningGuide: {
-      version: '4.6.2',
-      instructions: [
-        'Return the full itinerary object with trip and days; use Taiwanese Traditional Chinese for descriptions and route notes.',
-        'Preserve existing stop IDs, media-related fields, confirmed selections and bookings. Give newly added stops unique IDs across the entire trip. Do not silently remove existing stops.',
-        'Optional events are supported even when optionalGroups is empty. Place two alternative stops adjacent in days[].stops, in the same intended time slot, and add their IDs to optionalGroups in that order. Use selectedEventId: null for new undecided groups. Consecutive groups are allowed; no overlapping or nested groups.',
-        'Treat each optional pair as one itinerary slot. Add a travelRoutes entry for every connection between consecutive slots: 1-to-1, 1-to-2, 2-to-1, and all four 2-to-2 combinations. Never connect the two alternatives within the same slot.',
-        'Use route-specific ordered transportModes (including repeated modes if needed). Use transportMode mixed for combinations, otherwise the single mode. The duration is the total journey in minutes including walking, waiting and transfers. Keep notes concise and omit duration expressions from notes. Include station names, lines, transfers and exits when verified.',
-        'Do not invent routes, exits or travel durations. If insufficient information, omit the unknown route and report it separately; do not use zero as a placeholder. Report schedule conflicts separately.',
-        'Use full itinerary import for new optional groups or changed stops; travel-only import requires identical stop IDs, order and optional group membership.'
-      ],
-      allowedTransportModes: ['car','charter','mrt','walking','train','hsr','flight','bus','taxi','ferry'],
-      optionalGroupExample: {eventIds:['EXAMPLE_2A','EXAMPLE_2B'],selectedEventId:null},
-      travelRouteExample: {fromEventId:'EXAMPLE_1',toEventId:'EXAMPLE_2A',transportMode:'mixed',transportModes:['mrt','bus','walking'],durationMinutes:50,notes:'搭乘捷運至指定車站，轉乘公車後步行前往。'},
-      examplesAreIllustrative: true
-    }
-  };
-}
 
 export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
   isOpen,
@@ -252,6 +229,13 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
     a.href = url; a.download = `waybook-full-backup-${new Date().toISOString().slice(0,10)}.json`;
     a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const handleDownloadAiBackup = () => {
+    const payload = aiFullBackup(currentTrip, cloudGalleryReferences, cloudMemoryReferences);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = `waybook-ai-full-${new Date().toISOString().slice(0,10)}.json`;
+    a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const handleCopyShareLink = async () => {
     try {
       const shareUrl = buildShareUrl(currentTrip);
@@ -442,6 +426,10 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
                     className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#E8ECFA] border border-black/[0.08] px-3 py-1.5 text-xs font-medium text-[#1F3FB0]">
                     <Download className="w-3.5 h-3.5"/><span>Full Backup + Photo References</span>
                   </button>
+                  <button type="button" onClick={handleDownloadAiBackup}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#1F3FB0] px-3 py-1.5 text-xs font-semibold text-white">
+                    <Sparkles className="w-3.5 h-3.5"/><span>AI 智慧完整匯出</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -484,7 +472,7 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
                 </div>
               )}
 
-              <p className="text-xs text-[#68635C]">Export = 行程 JSON；Full Backup = 行程 + Google Drive 照片 ID（不包含相片檔案）。匯入先預覽，確認後才套用；照片活動 ID 遺失會阻止匯入。</p>
+              <p className="text-xs text-[#68635C]">Export = 行程與最新功能規格；Full Backup = 原有完整備份；AI 智慧完整匯出 = 完整備份＋功能規格、餐廳/備選/交通/出發時間範例及 AI 修改規則。含私人行程與照片參照（不含照片檔案），只交給信任的對象。匯入先預覽，確認後才套用；照片活動 ID 遺失會阻止匯入。</p>
               {importPreview && <div className="rounded-xl border border-[#1F3FB0]/25 bg-[#E8ECFA] p-3 space-y-2">
                 <p className="text-sm font-semibold">匯入預覽（尚未變更行程）</p>
                 <p className="text-xs">{importPreview.summary}</p>

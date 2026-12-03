@@ -38,3 +38,9 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - ADMIN_EMAILS allowlist, per-email sessions and per-account local chat/draft keys; cloud conversation sync stays disabled.
 - Stable bell during verification, local push receipt diagnostics and repeated app-update alert request.
 - Live browser, multi-admin publishing conflict and notification delivery tests required.
+
+## V5.1.4 export checks
+- Ordinary planning export contains the latest guide even without food options.
+- AI full export retains itinerary, gallery and memory references; original full backup remains unchanged.
+- Import AI full export through ordinary full-import preview; confirm only after inspection.
+- Examples stay outside actual itinerary. No secrets or executable logic exported.

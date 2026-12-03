@@ -39,3 +39,8 @@ Conversation memory and recovery.
 - ADMIN_EMAILS allowlist, per-email sessions and per-account local chat/draft keys; cloud conversation sync stays disabled.
 - Stable bell during verification, local push receipt diagnostics and repeated app-update alert request.
 - Live browser, multi-admin publishing conflict and notification delivery tests required.
+
+## V5.1.4 — AI export compatibility
+- Upgrade planning metadata from 4.6.2 to 5.1.4 using actual V5.1.3 itinerary types and validators.
+- Add AI 智慧完整匯出: existing full-backup envelope plus current feature guide. Ordinary full backup and import validation unchanged.
+- Include unused features, schema, examples, route rules and media-preservation instructions. No backend changes.

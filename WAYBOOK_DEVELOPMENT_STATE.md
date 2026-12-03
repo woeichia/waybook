@@ -28,3 +28,6 @@ V5.1.2: session-only itinerary history, ordinary route recovery from snapshots. 
 - ADMIN_EMAILS allowlist, per-email sessions and per-account local chat/draft keys; cloud conversation sync stays disabled.
 - Stable bell during verification, local push receipt diagnostics and repeated app-update alert request.
 - Live browser, multi-admin publishing conflict and notification delivery tests required.
+
+## V5.1.4
+Export specification lives in src/utils/aiExport514.ts. Update it whenever persisted schema or feature rules change. AI full export uses existing waybook-full-backup-v1 plus top-level waybookPlanningGuide. Parser ignores metadata. Existing full backup and sharing are unchanged. Backend remains V5.1.3.
