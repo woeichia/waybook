@@ -1,3 +1,7 @@
+# V5.1.5.1 — Restaurant save correction
+
+- Frontend correction only; no schema/backend change. Maps directions/durations remain temporary previews. Publishing remains explicit.
+
 # V5.1.5 production correction
 
 Baseline: V5.1.4. Frontend only. Pending TravelRoute duration is null, legacy omissions normalize to null. Restaurant-specific route records retain independent modes and notes. Maps results are preview-only. Existing administrator, publish, and recovery mechanisms retained. Real-world V2/V3 JSON not supplied; test with actual file before publishing. No live deployment performed.

@@ -14,7 +14,7 @@ interface Props {
   renderLocalMaps?:(stop:ItineraryStop,day:ItineraryDay)=>React.ReactNode;
   data: ItineraryData;
   dayIndex: number;
-  onChange: (data: ItineraryData) => void;
+  onChange: (data: ItineraryData) => boolean;
   onPhoto: (id: string, dataUrl: string) => Promise<boolean>;
   onCopyEventPhotos?: (sourceId: string, newId: string) => void;
   photoEventIds?: string[];
@@ -170,7 +170,7 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
         <Field label="Google Maps 搜尋名稱 / 地址" value={stop.mapQuery} onChange={v => updateStop(stop.id, { mapQuery: v })}/>
         {renderLocalMaps?.(stop,day)}
         <Field label="前往下一站交通說明" value={stop.transitToNext} onChange={v => updateStop(stop.id, { transitToNext: v })}/>
-        {(stop.category==='Food'||stop.foodOptions?.length) ? <FoodOptionsEditor key={stop.id} day={day} stop={stop} mapsEnabled={!!renderLocalMaps} onSave={(options,selection)=>{const next=saveFoodOptions515(day,stop.id,options,selection);onChange({...data,days:data.days.map((d,i)=>i===dayIndex?next:d)});}}/> : null}
+        {(stop.category==='Food'||stop.foodOptions?.length) ? <FoodOptionsEditor key={stop.id} day={day} stop={stop} mapsEnabled={!!renderLocalMaps} onSave={(options,selection)=>{const next=saveFoodOptions515(day,stop.id,options,selection);return onChange({...data,days:data.days.map((d,i)=>i===dayIndex?next:d)});}}/> : null}
         {(() => {const group=day.optionalGroups?.find(g=>g.eventIds.includes(stop.id));return group?<button type="button" className="text-xs text-[#1F3FB0]" onClick={()=>updateDay({optionalGroups:day.optionalGroups?.filter(g=>g!==group)})}>解除備選組合（保留兩個活動）</button>:<button type="button" className="rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0] disabled:opacity-40" onClick={()=>{if(stop.schedule?.departure){setStatus('請先取消出發站設定再建立備選。');return;}const id=`stop-${crypto.randomUUID()}`;const stops=[...day.stops];stops.splice(index+1,0,{id,time:stop.time,title:'新備選景點',category:stop.category,description:'',image:'',locationName:'',mapQuery:'',transitToNext:''});updateDay({stops,optionalGroups:[...(day.optionalGroups??[]),{eventIds:[stop.id,id],selectedEventId:null}]});setExpanded(id);}}>新增備選行程</button>})()}
         <Field label="圖片網址 (可貼入 HTTPS 連結)" value={stop.image} onChange={v => updateStop(stop.id, { image: v })}/>
         <div className="flex flex-wrap gap-2"><button type="button" onClick={() => {setPhotoStop(stop.id);photoRef.current?.click();}} className="rounded-xl px-3 py-2 text-xs bg-[#E8ECFA] text-[#1F3FB0] flex items-center gap-1"><Camera size={15}/>上傳本機照片</button>

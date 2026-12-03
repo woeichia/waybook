@@ -1,3 +1,7 @@
+# V5.1.5.1 — Restaurant save correction
+
+- Verify Maps result fills name after confirmation; save, reopen, export. Same Place ID preserves routes; different Place ID marks pending. Rejected saves show error; fixed bookings retain selection and location.
+
 # V5.1.5 regression checklist
 
 Automated source-level checks: pending and omitted durations, invalid routes, fixed anchor, independent restaurant edits, selection and clear, export round trip, temporary Maps preview stripping and archived itinerary validation. Run `node test_515.cjs PATH_TO_REPO` with TypeScript available.

@@ -1,3 +1,7 @@
+# V5.1.5.1 — Restaurant save correction
+
+- Confirm Maps display name, preserve same-place routes, separate lookup draft from saved location, propagate actual save result.
+
 # V5.1.5 — Restaurant editor and pending-route compatibility
 
 - Individual restaurant form editor, selection/clear and delete; Maps location search and per-option route previews.

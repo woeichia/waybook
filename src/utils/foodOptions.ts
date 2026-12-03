@@ -56,7 +56,7 @@ export function saveFoodOptions515(day:ItineraryDay,stopId:string,raw:FoodOption
  const allowed=new Set(needed.map(key));
  for(const o of options)for(const r of o.routes)if(!allowed.has(key(r)))throw Error(`${o.name}：交通路段與目前行程不相符`);
  const before=parseFoodOptions(stop.foodOptions??[]).find(o=>o.id===stop.selectedFoodOptionId), chosen=options.find(o=>o.id===selectedId);
- if(stop.schedule?.fixedStart&&JSON.stringify(before)!==JSON.stringify(chosen))throw Error('固定預約餐廳不可變更選擇或地點，請先核實預約');
+ if(stop.schedule?.fixedStart){const sameSelection=(stop.selectedFoodOptionId??null)===selectedId;const sameLocation=!before&&!chosen||!!before&&!!chosen&&(before.localPlaceId?before.localPlaceId===chosen.localPlaceId:before.mapQuery===chosen.mapQuery);if(!sameSelection||!sameLocation)throw Error('固定預約餐廳不可變更選擇或地點，請先核實預約');}
  // A change to an unselected alternative must not touch the active meal's routes.
  if((!!stop.foodOptions?.length===!!options.length)&&(stop.selectedFoodOptionId??null)===selectedId&&JSON.stringify(before)===JSON.stringify(chosen))return {...day,stops:day.stops.map(s=>s.id===stopId?{...s,foodOptions:options,selectedFoodOptionId:selectedId}:s)};
  const activeRoutes=(chosen?.routes??[]).filter(r=>!needed.some(e=>key(e)===key(r)&&day.stops.find(s=>s.id===(e.fromEventId===stopId?e.toEventId:e.fromEventId))?.foodOptions?.length));
@@ -71,4 +71,12 @@ export function saveFoodOptions515(day:ItineraryDay,stopId:string,raw:FoodOption
   return next;
  });
  return {...day,stops:updated,pendingRouteModes:pending,travelRoutes:[...(day.travelRoutes??[]).filter(r=>!allowed.has(key(r))),...activeRoutes]};
+}
+
+/** Apply user-approved display text and a verified location; preserve only same-location routes. */
+export function verifyFoodPlace5151(option:FoodOption,placeId:string,name:string,query:string,confirmSameUnidentified=false):FoodOption{
+ const approved=name.trim().slice(0,150),q=query.trim().slice(0,300);
+ if(!approved||!q||!/^[-\w]{1,512}$/.test(placeId))throw Error('餐廳名稱或地點不正確');
+ const keep=option.localPlaceId===placeId||(!option.localPlaceId&&confirmSameUnidentified);
+ return {...option,name:approved,mapQuery:q,localPlaceId:placeId,localQuery:q,...(keep?{}:{routes:option.routes.map(r=>({...r,durationMinutes:null,notes:''}))})};
 }
