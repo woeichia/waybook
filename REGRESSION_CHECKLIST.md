@@ -28,3 +28,6 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - [ ] Pending routes do not hide production video gallery.
 - [ ] Family view, admin logout and explicit publishing.
 - [ ] Phone bell status and actual receipt of new-version push.
+
+## V5.1.2
+- Insert blank event, delete it, verify original route. Test undo/redo, restore baseline, location change exclusion, media preservation, publish warning.

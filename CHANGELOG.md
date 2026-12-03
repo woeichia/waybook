@@ -29,3 +29,6 @@ Conversation memory and recovery.
 - Pending-route review, map-result verification links, manual selected-food route synchronization and preserved video gallery.
 - Push investigation: V5.1 sender logged 5/5 provider acceptance, no delivery receipt; subscription logic unchanged.
 - No backend changes. Maps content remains temporary; live build and browser acceptance remain required.
+
+## V5.1.2
+- Recover matching saved ordinary routes when adjacency returns; add explicit recovery from published baseline and session undo/redo.
