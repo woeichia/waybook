@@ -1,3 +1,4 @@
+import {invalidateManualEdges,reorderManualDay,isGroupMember,safeInsertIndex,transferManualDay,manualRouteEdit} from "../utils/manualProduction511";
 import { FoodOptionsEditor } from './FoodOptionsEditor';
 import { cleanDay, edges, modes } from '../utils/branchRoutes';
 import React, { useRef, useState } from 'react';
@@ -46,24 +47,28 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
   const [routeChecked, setRouteChecked] = useState(false);
   if (!day) return null;
   const updateDay = (patch: Partial<ItineraryDay>) => {
-    onChange({ ...data, days: data.days.map((d, i) => i === dayIndex ? cleanDay({ ...d, ...patch }) : d) });
+    const merged=cleanDay({...day,...patch});
+    const structural=JSON.stringify(day.stops.map(s=>s.id))!==JSON.stringify(merged.stops.map(s=>s.id))||JSON.stringify(day.optionalGroups??[])!==JSON.stringify(merged.optionalGroups??[]);
+    onChange({...data,days:data.days.map((d,i)=>i===dayIndex?(structural?invalidateManualEdges(day,merged):merged):d)});
   };
-  const updateStop = (id: string, patch: Partial<ItineraryStop>) => updateDay({ stops: day.stops.map(s => s.id === id ? { ...s, ...patch, ...((patch.mapQuery!==undefined||patch.locationName!==undefined)?{localPlaceId:undefined,localQuery:undefined}:{}) } : s), ...((patch.mapQuery!==undefined||patch.locationName!==undefined)?{travelRoutes:day.travelRoutes?.filter(r=>r.fromEventId!==id&&r.toEventId!==id)}:{}) });
+  const updateStop = (id:string,patch:Partial<ItineraryStop>)=>{
+    const locationChanged=patch.mapQuery!==undefined||patch.locationName!==undefined;
+    const next={...day,stops:day.stops.map(s=>s.id===id?{...s,...patch,...(locationChanged?{localPlaceId:undefined,localQuery:undefined}:{})}:s)};
+    let cleaned=locationChanged?invalidateManualEdges(day,next,[id]):next;
+    const previous=day.stops.find(s=>s.id===id);
+    if(patch.foodOptions&&previous?.selectedFoodOptionId&&patch.selectedFoodOptionId!==previous.selectedFoodOptionId){const invalidated=invalidateManualEdges(day,next,[id]);cleaned={...invalidated,stops:invalidated.stops.map(s=>s.id===id?{...s,foodOptions:patch.foodOptions}:s)};}
+    onChange({...data,days:data.days.map((d,i)=>i===dayIndex?cleaned:d)});
+  };
   const addStop = () => {
     const id = `stop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     updateDay({ stops: [...day.stops, { id, time: '10:00 AM', title: '新景點', category: 'Sightseeing', description: '', image: '', locationName: '', mapQuery: '', transitToNext: '' }] });
     setExpanded(id);
   };
-  const moveStop = (index: number, direction: number) => {
-    const dest = index + direction;
-    if (dest < 0 || dest >= day.stops.length) return;
-    if(day.optionalGroups?.length){setStatus("請先解除備選組合再調整順序。");return;}
-    const stops = [...day.stops];
-    [stops[index], stops[dest]] = [stops[dest], stops[index]];
-    updateDay({ stops });
+  const moveStop = (index:number,direction:number)=>{
+    try{const next=reorderManualDay(day,day.stops[index].id,direction);if(next!==day){onChange({...data,days:data.days.map((d,i)=>i===dayIndex?next:d)});setStatus('已調整順序，備選組合保留；受影響交通請重新確認。');}}catch(e){setStatus(String(e));}
   };
   const openTransfer = (id: string, mode: 'move' | 'copy') => {
-    if(day.optionalGroups?.length){setStatus('請先解除備選組合再移動或複製活動。');return;}
+    if(isGroupMember(day,id)){setStatus('此活動屬於備選組合，跨日移動單一備選前須先解除該組合。其他活動可直接移動。');return;}
     const nextDay = dayIndex === data.days.length - 1 ? 0 : dayIndex + 1;
     setTransfer({ id, mode });
     setDestinationDay(nextDay);
@@ -81,7 +86,8 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
     ...targetDay.stops.slice(insertAt).map((stop,index)=>index === 0 ? {...stop,schedule:{...stop.schedule,travelFromPreviousMinutes:undefined}} : stop),
   ] : [];
   const plannerInputs: PlannerInputs = {startTime:plannerStart,endTime:plannerEnd,bufferMinutes:plannerBuffer,travelById:travelEdits,durationById:durationEdits,fixedById:fixedEdits};
-  const plan = proposedStops.length ? planStops(proposedStops,plannerInputs) : null;
+  const branchTransfer=!!(day.optionalGroups?.length||targetDay?.optionalGroups?.length);
+  const plan = proposedStops.length&&!branchTransfer ? planStops(proposedStops,plannerInputs) : null;
   const estimateRoutes = async () => {
     if (!onEstimateRoutes || !proposedStops.length || routeBusy) return;
     setRouteBusy(true); setRouteError(''); setRouteEstimate(null); setRouteChecked(false);
@@ -99,7 +105,10 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
   };
   const resetRouteEstimate = () => { setRouteEstimate(null); setRouteChecked(false); setRouteError(''); setTravelEdits({}); };
   const transferEvent = () => {
-    if (!transfer || !movingStop || destinationDay === dayIndex || !targetDay || !plan || targetDay.optionalGroups?.length) return;
+    if (!transfer || !movingStop || destinationDay === dayIndex || !targetDay) return;
+    if(branchTransfer){try{if(!safeInsertIndex(targetDay,insertAt))throw Error('不可插入備選組合中間');if(!window.confirm('保留所有備選組合及原有時間；移動／複製後，新交通及活動時間待確認。繼續？'))return;const copyId=transfer.mode==='copy'?`stop-${crypto.randomUUID()}`:undefined;const next=transferManualDay(day,targetDay,movingStop.id,insertAt,copyId);if(copyId)onCopyEventPhotos?.(movingStop.id,copyId);onChange({...data,days:data.days.map((d,i)=>i===dayIndex?next.source:i===destinationDay?next.target:d)});setTransfer(null);setStatus('已更新兩天行程；備選組合保留，請核實新路線及時間。');}catch(e){setStatus(String(e));}return;}
+    if(!plan)return;
+    if(transfer.mode==='move'&&movingStop.schedule?.fixedStart){setStatus('固定預約不可直接跨日移動。');return;}
     if (!routeChecked && !window.confirm('尚未取得道路交通時間，30 分鐘只是佔位估算。請先按「計算實際道路時間」或手動核實每段交通。仍然繼續？')) return;
     if (routeEstimate?.legs.some(leg => leg.minutes == null || leg.error) && !window.confirm('部分路段無法取得有效道路路線，行程不能視為已驗證。仍要自行承擔並繼續？')) return;
     if (plan.issues.length && !window.confirm(`行程存在 ${plan.issues.length} 項時間衝突，仍要依預覽時間套用嗎？\n\n${plan.issues.join('\n')}`)) return;
@@ -108,8 +117,8 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
     const eventId = isCopy ? `stop-${crypto.randomUUID()}` : movingStop.id;
     const plannedStops = applyPlanTimes(plan,plannerInputs).map(stop => stop.id === '__waybook_preview_copy__' ? {...stop,id:eventId} : stop);
     const days = data.days.map((item,index) => {
-      if (index === dayIndex && !isCopy) return cleanDay({...item,stops:item.stops.filter(stop=>stop.id!==movingStop.id)});
-      if (index === destinationDay) return cleanDay({...item,stops:plannedStops});
+      if (index === dayIndex && !isCopy) return invalidateManualEdges(item,{...item,stops:item.stops.filter(stop=>stop.id!==movingStop.id)});
+      if (index === destinationDay) return invalidateManualEdges(item,{...item,stops:plannedStops});
       return item;
     });
     if (isCopy) onCopyEventPhotos?.(movingStop.id,eventId);
@@ -150,7 +159,7 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
       <button type="button" aria-label="下移" disabled={index === day.stops.length - 1} className="p-1.5 disabled:opacity-25" onClick={() => moveStop(index,1)}><ArrowDown size={15}/></button>
       <button type="button" aria-label="展開編輯" className="text-xs text-[#1F3FB0]" onClick={() => setExpanded(expanded === stop.id ? null : stop.id)}>{expanded === stop.id ? '收起' : '編輯'}</button></div>
       {expanded === stop.id && <div className="mt-3 pt-3 border-t border-black/10 space-y-3">
-        <div className="grid grid-cols-2 gap-2">{renderLocalTiming ? <div className="col-span-2">{renderLocalTiming(stop,day,patch=>updateStop(stop.id,patch))}</div> : <Field label="時間" value={stop.time} onChange={v => updateStop(stop.id, { time: v })}/>}<label className="text-xs font-medium text-[#5E5A52]">類別<select value={stop.category} className={`${inputClass} mt-1`} onChange={e => updateStop(stop.id, { category: e.target.value })}>{Array.from(new Set(['Sightseeing','Food','Hotel','Transport',stop.category])).map(c => <option key={c}>{c}</option>)}</select></label></div>
+        <div className="grid grid-cols-2 gap-2"><Field label="時間" value={stop.time} onChange={v => updateStop(stop.id, { time: v })}/>{renderLocalTiming&&<div className="col-span-2">{renderLocalTiming(stop,day,patch=>updateStop(stop.id,patch))}</div>}<label className="text-xs font-medium text-[#5E5A52]">類別<select value={stop.category} className={`${inputClass} mt-1`} onChange={e => updateStop(stop.id, { category: e.target.value })}>{Array.from(new Set(['Sightseeing','Food','Hotel','Transport',stop.category])).map(c => <option key={c}>{c}</option>)}</select></label></div>
         <Field label="景點 / 活動名稱" value={stop.title} onChange={v => updateStop(stop.id, { title: v })}/>
         <Field label="詳細說明" value={stop.description} rows={3} onChange={v => updateStop(stop.id, { description: v })}/>
         <Field label="位置文字" value={stop.locationName} onChange={v => updateStop(stop.id, { locationName: v })}/>
@@ -161,19 +170,20 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
         {(() => {const group=day.optionalGroups?.find(g=>g.eventIds.includes(stop.id));return group?<button type="button" className="text-xs text-[#1F3FB0]" onClick={()=>updateDay({optionalGroups:day.optionalGroups?.filter(g=>g!==group)})}>解除備選組合（保留兩個活動）</button>:<button type="button" className="rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0] disabled:opacity-40" onClick={()=>{const id=`stop-${crypto.randomUUID()}`;const stops=[...day.stops];stops.splice(index+1,0,{id,time:stop.time,title:'新備選景點',category:stop.category,description:'',image:'',locationName:'',mapQuery:'',transitToNext:''});updateDay({stops,optionalGroups:[...(day.optionalGroups??[]),{eventIds:[stop.id,id],selectedEventId:null}]});setExpanded(id);}}>新增備選行程</button>})()}
         <Field label="圖片網址 (可貼入 HTTPS 連結)" value={stop.image} onChange={v => updateStop(stop.id, { image: v })}/>
         <div className="flex flex-wrap gap-2"><button type="button" onClick={() => {setPhotoStop(stop.id);photoRef.current?.click();}} className="rounded-xl px-3 py-2 text-xs bg-[#E8ECFA] text-[#1F3FB0] flex items-center gap-1"><Camera size={15}/>上傳本機照片</button>
-        <button type="button" className="rounded-xl px-3 py-2 text-xs bg-[#EEEDE8] flex items-center gap-1" disabled={!!day.optionalGroups?.length} onClick={() => {const id = `stop-${crypto.randomUUID()}`;const stops = [...day.stops];stops.splice(index + 1,0,{...stop,id});onCopyEventPhotos?.(stop.id,id);updateDay({stops});setExpanded(id);}}><CopyPlus size={15}/>複製到本日</button>
+        <button type="button" className="rounded-xl px-3 py-2 text-xs bg-[#EEEDE8] flex items-center gap-1" onClick={() => {const id=`stop-${crypto.randomUUID()}`;const group=day.optionalGroups?.find(g=>g.eventIds.includes(stop.id));const at=group?day.stops.findIndex(s=>s.id===group.eventIds[1])+1:index+1;const stops=[...day.stops];stops.splice(at,0,{...stop,id,time:'時間待定',schedule:{...stop.schedule,fixedStart:false,originalPlannedTime:undefined,travelFromPreviousMinutes:undefined},...(stop.foodOptions?{foodOptions:stop.foodOptions.map(o=>({...o,routes:[]}))}:{})});onCopyEventPhotos?.(stop.id,id);updateDay({stops});setExpanded(id);}}><CopyPlus size={15}/>複製到本日</button>
         <button type="button" className="rounded-xl px-3 py-2 text-xs bg-[#E8ECFA] text-[#1F3FB0]" onClick={() => openTransfer(stop.id,'move')}>移動到另一天</button>
         <button type="button" className="rounded-xl px-3 py-2 text-xs bg-[#E8ECFA] text-[#1F3FB0]" onClick={() => openTransfer(stop.id,'copy')}>複製到另一天</button>
         <button type="button" className="rounded-xl px-3 py-2 text-xs bg-red-50 text-red-700 flex items-center gap-1" onClick={() => {if(window.confirm(photoEventIds.includes(stop.id) ? `「${stop.title}」已有照片。刪除活動會令照片與行程失去連結。建議先匯出完整備份，確定仍要刪除？` : `確定刪除「${stop.title}」？`)){updateDay({stops:day.stops.filter(s=>s.id!==stop.id)});setExpanded(null);}}}><Trash2 size={15}/>刪除</button></div>
       </div>}
     </div>)}</div>
-    <details key={day.date} className="mt-4 rounded-xl bg-[#F4F2ED] p-3"><summary className="cursor-pointer text-sm font-semibold">編輯交通資訊</summary><p className="my-2 text-xs text-[#5E5A52]">可透過 JSON 匯入交通說明及預計時間，亦可在此手動調整。</p><div className="space-y-2">{edges(day).map(edge=>{const a=day.stops.find(s=>s.id===edge.fromEventId)!,b=day.stops.find(s=>s.id===edge.toEventId)!;const r=day.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id);const save=(minutes:number|null,mode?:string,notes=r?.notes,transportModes=r?.transportModes)=>updateDay({travelRoutes:[...(day.travelRoutes??[]).filter(x=>x.fromEventId!==a.id||x.toEventId!==b.id),...(minutes===null?[]:[{...edge,durationMinutes:minutes,transportMode:mode,...(transportModes?.length?{transportModes}:{}),notes}])]});return <div key={a.id+b.id} className="rounded-xl bg-white p-2"><p className="text-xs">{a.title} → {b.title}</p><div className="grid grid-cols-2 gap-2"><input aria-label="預計分鐘" type="number" min={0} max={1440} placeholder="分鐘" className={inputClass} value={r?.durationMinutes??''} onChange={e=>{const v=e.target.value; if(v==='')save(null);else if(Number(v)>=0&&Number(v)<=1440)save(Math.round(Number(v)),r?.transportMode);}}/><select aria-label="交通方式" className={inputClass} disabled={!r} value={r?.transportMode??''} onChange={e=>{if(r)save(r.durationMinutes,e.target.value||undefined,r.notes,[]);}}><option value="">交通方式</option>{Object.entries(modes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>{r&&<div className="mt-2 flex flex-wrap items-center gap-1"><span className="text-xs">交通順序：</span>{(r.transportModes??(r.transportMode&&r.transportMode!=='mixed'?[r.transportMode]:[])).map((m,i,all)=><button type="button" key={i} className="rounded-full bg-[#F4F2ED] px-2 py-1 text-xs" onClick={()=>{const list=all.filter((_,j)=>j!==i);save(r.durationMinutes,list.length>1?'mixed':list[0],r.notes,list);}}>{modes[m]??m} ×</button>)}<select aria-label="新增交通方式" className="text-xs" value="" onChange={e=>{if(!e.target.value)return;const list=[...(r.transportModes??(r.transportMode&&r.transportMode!=='mixed'?[r.transportMode]:[])),e.target.value];if(list.length<=20)save(r.durationMinutes,list.length>1?'mixed':list[0],r.notes,list);}}><option value="">＋新增方式</option>{Object.entries(modes).filter(([k])=>k!=='mixed').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>}<label className="mt-2 block text-xs text-[#5E5A52]">交通說明<textarea aria-label="交通說明" rows={3} disabled={!r} placeholder="請先輸入預計分鐘，或透過 JSON 匯入" className={`${inputClass} mt-1`} value={r?.notes??''} onChange={e=>{if(r)save(r.durationMinutes,r.transportMode,e.target.value);}}/></label></div>})}</div></details>
+    <details key={day.date} className="mt-4 rounded-xl bg-[#F4F2ED] p-3"><summary className="cursor-pointer text-sm font-semibold">編輯交通資訊</summary><p className="my-2 text-xs text-[#5E5A52]">可透過 JSON 匯入交通說明及預計時間，亦可在此手動調整。</p><div className="space-y-2">{edges(day).map(edge=>{const a=day.stops.find(s=>s.id===edge.fromEventId)!,b=day.stops.find(s=>s.id===edge.toEventId)!;const r=day.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id);const save=(minutes:number|null,mode?:string,notes=r?.notes,transportModes=r?.transportModes)=>{try{const next=manualRouteEdit(day,a.id,b.id,minutes===null?null:{...edge,durationMinutes:minutes,transportMode:mode,...(transportModes?.length?{transportModes}:{}),notes});onChange({...data,days:data.days.map((d,i)=>i===dayIndex?next:d)});}catch(e){setStatus(String(e));}};return <div key={a.id+b.id} className="rounded-xl bg-white p-2"><p className="text-xs">{a.title} → {b.title}</p><div className="grid grid-cols-2 gap-2"><input aria-label="預計分鐘" type="number" min={0} max={1440} placeholder="分鐘" className={inputClass} value={r?.durationMinutes??''} onChange={e=>{const v=e.target.value; if(v==='')save(null);else if(Number(v)>=0&&Number(v)<=1440)save(Math.round(Number(v)),r?.transportMode??day.pendingRouteModes?.[JSON.stringify([a.id,b.id])]);}}/><select aria-label="交通方式" className={inputClass} value={r?.transportMode??day.pendingRouteModes?.[JSON.stringify([a.id,b.id])]??''} onChange={e=>{const v=e.target.value;if(r){save(r.durationMinutes,v||undefined,r.notes,[]);return;}const pending={...day.pendingRouteModes};const k=JSON.stringify([a.id,b.id]);if(['walking','mrt','car','taxi','charter'].includes(v))pending[k]=v as NonNullable<ItineraryDay['pendingRouteModes']>[string];else delete pending[k];updateDay({pendingRouteModes:pending});}}><option value="">交通方式</option>{Object.entries(modes).filter(([k])=>r||['walking','mrt','car','taxi','charter'].includes(k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>{r&&<div className="mt-2 flex flex-wrap items-center gap-1"><span className="text-xs">交通順序：</span>{(r.transportModes??(r.transportMode&&r.transportMode!=='mixed'?[r.transportMode]:[])).map((m,i,all)=><button type="button" key={i} className="rounded-full bg-[#F4F2ED] px-2 py-1 text-xs" onClick={()=>{const list=all.filter((_,j)=>j!==i);save(r.durationMinutes,list.length>1?'mixed':list[0],r.notes,list);}}>{modes[m]??m} ×</button>)}<select aria-label="新增交通方式" className="text-xs" value="" onChange={e=>{if(!e.target.value)return;const list=[...(r.transportModes??(r.transportMode&&r.transportMode!=='mixed'?[r.transportMode]:[])),e.target.value];if(list.length<=20)save(r.durationMinutes,list.length>1?'mixed':list[0],r.notes,list);}}><option value="">＋新增方式</option>{Object.entries(modes).filter(([k])=>k!=='mixed').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>}<label className="mt-2 block text-xs text-[#5E5A52]">交通說明<textarea aria-label="交通說明" rows={3} disabled={!r} placeholder="請先輸入預計分鐘，或透過 JSON 匯入" className={`${inputClass} mt-1`} value={r?.notes??''} onChange={e=>{if(r)save(r.durationMinutes,r.transportMode,e.target.value);}}/></label></div>})}</div></details>
+    {transfer && targetDay && movingStop && branchTransfer && <div className="mt-4 rounded-2xl bg-white p-3 space-y-3"><p className="font-semibold text-sm">{transfer.mode==='move'?'移動':'複製'}活動 · 保留備選組合</p><label className="block text-xs">目標日期<select className={`${inputClass} mt-1`} value={destinationDay} onChange={e=>{const i=Number(e.target.value);setDestinationDay(i);setInsertAt(data.days[i].stops.length);}}>{data.days.map((d,i)=><option key={d.date} value={i} disabled={i===dayIndex}>{d.date} · {d.title}</option>)}</select></label><label className="block text-xs">插入位置<select className={`${inputClass} mt-1`} value={insertAt} onChange={e=>setInsertAt(Number(e.target.value))}>{Array.from({length:targetDay.stops.length+1},(_,i)=><option key={i} value={i} disabled={!safeInsertIndex(targetDay,i)}>{i===0?'當日第一站':`在「${targetDay.stops[i-1].title}」之後`}</option>)}</select></label><p className="text-xs text-amber-800">不會拆開備選組合或以兩個備選當作連續行程。新活動時間及受影響路線須確認。</p><button type="button" disabled={!safeInsertIndex(targetDay,insertAt)||destinationDay===dayIndex} onClick={transferEvent} className="rounded-lg bg-[#1F3FB0] text-white p-2 text-xs">確認{transfer.mode==='move'?'移動':'複製'}</button><button type="button" className="ml-2 text-xs" onClick={()=>setTransfer(null)}>取消</button></div>}
     {transfer && targetDay && movingStop && plan && <div className="mt-4 rounded-2xl bg-white p-3 ring-1 ring-[#1F3FB0]/25 space-y-3" role="group" aria-label="智能行程排程預覽">
       <p className="text-sm font-semibold">{transfer.mode === 'move' ? '移動活動' : '複製活動'} · 智能時間預覽</p>
       <p className="text-xs text-[#68635C]">此版本不呼叫地圖路線 API。交通時間及未知活動時長是估計值，須由你自行核實；不會自動刪除活動或修改來源日的其他行程。</p>
       <label className="text-xs block">目標日期
         <select className={`${inputClass} mt-1`} value={destinationDay} onChange={e => {const i=Number(e.target.value);setDestinationDay(i);setInsertAt(data.days[i]?.stops.length??0);setPlannerEnd(data.days[i]?.title.includes('包車')?'19:00':'21:00');setTravelEdits({});setDurationEdits({});setFixedEdits({});resetRouteEstimate();}}>
-          {data.days.map((d,i)=><option key={`${d.date}-${i}`} value={i} disabled={i===dayIndex||!!d.optionalGroups?.length}>{d.date} · {d.title}</option>)}
+          {data.days.map((d,i)=><option key={`${d.date}-${i}`} value={i} disabled={i===dayIndex}>{d.date} · {d.title}</option>)}
         </select>
       </label>
       <label className="text-xs block">插入活動位置
@@ -217,6 +227,6 @@ export function ItineraryEditor({ data, dayIndex, onChange, onPhoto, onCopyEvent
       <div className="flex flex-wrap gap-2"><button type="button" disabled={destinationDay===dayIndex} className="rounded-full bg-[#1F3FB0] text-white px-4 py-2 text-xs disabled:opacity-40" onClick={transferEvent}>確認並套用預覽時間</button><button type="button" className="rounded-full bg-[#EEEDE8] px-4 py-2 text-xs" onClick={()=>setTransfer(null)}>取消</button></div>
     </div>}
     {status && <p role="status" className="text-xs mt-3 text-[#1F3FB0]">{status}</p>}
-    <div className="mt-4 flex items-center justify-between gap-2"><span className="text-[11px] text-[#68635C]">修改自動儲存，分享前請匯出新版本。</span><button onClick={onClose} className="rounded-full text-white bg-[#1A1A1A] px-3 py-2 flex gap-1 items-center text-xs"><Check size={14}/>完成</button></div>
+    <div className="mt-4 flex items-center justify-between gap-2"><span className="text-[11px] text-[#68635C]">修改保存於本機；請核實交通及時間後發佈。</span><button onClick={onClose} className="rounded-full text-white bg-[#1A1A1A] px-3 py-2 flex gap-1 items-center text-xs"><Check size={14}/>完成</button></div>
   </section>;
 }

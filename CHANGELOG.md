@@ -21,3 +21,11 @@ Dedicated assistant, full-trip state, local draft persistence and intelligent se
 Connected AI, web sources, scrollable chat and richer transit.
 ## V5.0.3
 Conversation memory and recovery.
+
+## V5.1.1 — Production editor integration correction
+
+- Reconnected manual location and timing tools and the Food event add-restaurant panel.
+- Group-aware reorder and safe cross-day transfer of unrelated activities; invalidate affected route edges.
+- Pending-route review, map-result verification links, manual selected-food route synchronization and preserved video gallery.
+- Push investigation: V5.1 sender logged 5/5 provider acceptance, no delivery receipt; subscription logic unchanged.
+- No backend changes. Maps content remains temporary; live build and browser acceptance remain required.

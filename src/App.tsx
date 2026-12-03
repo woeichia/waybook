@@ -1,3 +1,7 @@
+import { MapsLocalPanel } from './components/MapsLocalPanel';
+import { TimingLocalEditor } from './components/TimingLocalEditor';
+import { PendingRouteReview511 } from './components/PendingRouteReview511';
+import { saveManualPlace,addManualFood,scheduleManualDay } from './utils/manualProduction511';
 import { selectFoodOption, foodWarnings } from './utils/foodOptions';
 import { AiLocalPanel } from './components/AiLocalPanel';
 import { retrySelectedFood } from './utils/branchRouteRefresh';
@@ -663,6 +667,21 @@ export default function App() {
   },[noticeTarget,selectedDayIndex,viewMode]);
   const activeDay = itinerary.days[selectedDayIndex] ?? itinerary.days[0];
   const selectAiDate=(date:string)=>{const i=itineraryRef.current.days.findIndex(d=>d.date===date);if(i>=0){handleSelectDay(i);setRoutePreview({});setPlanPreview({});}};
+  const updateManualTrip=(data:ItineraryData)=>{
+    if(!checkAdminEdit()||cloudBusy||cloudRequestRef.current)return false;
+    const ids=data.days.flatMap(d=>d.stops.map(st=>st.id));if(new Set(ids).size!==ids.length||!validateItineraryData(data).ok){window.alert('行程格式不正確，未套用。');return false;}
+    const timingKey=(d:ItineraryDay)=>JSON.stringify([d.stops.map(s=>[s.id,s.time,s.schedule,s.selectedFoodOptionId,s.foodOptions?.map(o=>[o.id,o.routes])]),d.optionalGroups,d.travelRoutes,d.pendingRouteModes]);
+    const next={...data,days:data.days.map(d=>{const prior=itineraryRef.current.days.find(x=>x.date===d.date);return aiAutoByDate[d.date]&&(!prior||timingKey(prior)!==timingKey(d))?scheduleManualDay(d).day:d;})};
+    unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=next;setItinerary(next);
+    const selected=selectedStopRef.current;if(selected){const updated=next.days.flatMap(d=>d.stops).find(x=>x.id===selected.id);if(updated){selectedStopRef.current=updated;setSelectedStop(updated);}}
+    return true;
+  };
+  const applyManualDay=(before:ItineraryDay,after:ItineraryDay)=>{
+    if(!canUseAi||!checkAdminEdit()||before.date!==after.date)throw Error('請先登入管理員');
+    const latest=itineraryRef.current;if(JSON.stringify(latest.days.find(d=>d.date===before.date))!==JSON.stringify(before))throw Error('行程已變更，請重新確認');
+    if(!updateManualTrip({...latest,days:latest.days.map(d=>d.date===before.date?after:d)}))throw Error('目前無法儲存，請稍後重試');
+    setCloudStatus('已更新本機行程草稿；請核實待確認交通後發佈。');
+  };
   const applyAiDay=(before:ItineraryDay,after:ItineraryDay,enableAuto=true)=>{
     if(!canUseAi||cloudBusy||cloudRequestRef.current||!checkAdminEdit()||before.date!==after.date)return false;
     const latest=itineraryRef.current;
@@ -692,7 +711,7 @@ export default function App() {
     const key=groupKey(activeDay,ids);
     setRoutePreview(old=>{const next={...old};delete next[key];return next;});
     unpublishedEditsRef.current=true;
-    setItinerary(current=>({...current,days:current.days.map((day,i)=>i===selectedDayIndex?{...day,optionalGroups:day.optionalGroups?.map(g=>g.eventIds[0]===ids[0]&&g.eventIds[1]===ids[1]?{...g,selectedEventId:id}:g)}:day)}));
+    updateManualTrip({...itineraryRef.current,days:itineraryRef.current.days.map((day,i)=>i===selectedDayIndex?{...day,optionalGroups:day.optionalGroups?.map(g=>g.eventIds[0]===ids[0]&&g.eventIds[1]===ids[1]?{...g,selectedEventId:id}:g)}:day)});
   };
 
 
@@ -769,7 +788,10 @@ export default function App() {
                 <Pencil className="w-3.5 h-3.5" /> {isEditOpen ? '關閉編輯' : '編輯行程'}
               </button>
             </div>}
-            {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data => { if(!checkAdminEdit())return; unpublishedEditsRef.current = true; setItinerary(data); }} onCopyEventPhotos={handleCopyEventPhotos} onEstimateRoutes={async stops => { if (!adminToken) throw new Error('請先以管理員身分登入'); return cloudWrite<RoutePlanResponse>('routePlan', {stops}, adminToken); }}
+            {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{aiAutoByDate[activeDay.date]&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{Object.keys(activeDay.pendingRouteModes??{}).length>0&&<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay}/>}</div>}
+            {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data=>{updateManualTrip(data);}}
+               renderLocalTiming={(stop,day,update)=><TimingLocalEditor key={stop.id} stop={stop} day={day} active={!!aiAutoByDate[day.date]} onChange={update}/>}
+               renderLocalMaps={canUseAi?(stop,day)=>!stop.foodOptions?.length?<details className="rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-xs font-semibold">Google Maps 地點與交通</summary><MapsLocalPanel key={JSON.stringify([stop.id,stop.mapQuery,day.stops,day.travelRoutes])} production day={day} stop={stop} onSaveProduction={(p,q,_n,i,o)=>applyManualDay(day,saveManualPlace(day,stop.id,p,q,i,o))}/></details>:null:undefined} onCopyEventPhotos={handleCopyEventPhotos} onEstimateRoutes={async stops => { if (!adminToken) throw new Error('請先以管理員身分登入'); return cloudWrite<RoutePlanResponse>('routePlan', {stops}, adminToken); }}
                photoEventIds={[...new Set([...Object.keys(cloudPhotoIds).filter(id => cloudPhotoIds[id]?.length), ...Object.keys(photoGalleries).filter(id => photoGalleries[id]?.length), ...Object.keys(cloudMemoryRefs).filter(id=>cloudMemoryRefs[id]?.length), ...Object.keys(memoryGalleries).filter(id=>memoryGalleries[id]?.length)])]}
                onPhoto={async (id, photo) => { try { await handleSaveGallery(id, [photo, ...(photoGalleries[id] ?? []).slice(1)]); return true; } catch { return false; } }} onClose={() => setIsEditOpen(false)} />}
             {(journeyView==='plan'||itinerary.days.some(day=>day.optionalGroups?.some(g=>g.selectedEventId)))&&<div className="mt-3 mb-2 flex justify-end"><label className="sr-only" htmlFor="journey-view">行程顯示模式</label><select id="journey-view" value={journeyView} onChange={e=>{setJourneyView(e.target.value==='plan'?'plan':'actual');setPlanPreview({});}} className="rounded-full bg-[#F4F2ED] ring-1 ring-black/10 px-3 py-2 text-xs text-[#5E5A52]"><option value="actual">實際旅程</option><option value="plan">原始行程</option></select></div>}
@@ -830,8 +852,10 @@ export default function App() {
         </div>
 
         <StopDetailSheet
+          production
+          localFoodAdder={canUseAi&&journeyView==='actual'&&selectedStop?.category==='Food'&&!selectedStop.schedule?.fixedStart?(()=>{const d=itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop.id));const st=d?.stops.find(s=>s.id===selectedStop.id);return d&&st?<details key={st.id} className="mt-3 rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-sm font-semibold text-[#1F3FB0]">＋ 新增餐廳</summary><MapsLocalPanel key={JSON.stringify([st.id,d.stops,d.travelRoutes])} production food day={d} stop={st} onSaveProduction={(p,q,n,i,o)=>applyManualDay(d,addManualFood(d,st.id,p,n,q,i,o,crypto.randomUUID()))}/></details>:null;})():undefined}
           foodDay={itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
-          foodPreview={canUseAi&&!!selectedStop&&itinerary.days.some(d=>Object.keys(d.pendingRouteModes??{}).some(k=>{try{return (JSON.parse(k) as string[]).includes(selectedStop.id);}catch{return false;}}))}
+          foodPreview={canUseAi&&journeyView==='actual'&&!!selectedStop}
           onSelectFood={isAdmin&&journeyView==='actual' ? async (optionId)=>{
             if(!selectedStop||!checkAdminEdit()||aiFoodBusyRef.current)return;
             const stopId=selectedStop.id;
@@ -842,20 +866,21 @@ export default function App() {
               try{next=selectFoodOption(original,stopId,optionId);warnings=foodWarnings(next,stopId);}
               catch(error){
                 const affected=Object.keys(original.pendingRouteModes??{}).some(k=>{try{return (JSON.parse(k) as string[]).includes(stopId);}catch{return false;}});
-                if(!canUseAi||!affected)throw error;
+                if(!canUseAi)throw error;
+                if(!affected){warnings=['餐廳交通尚未核實；請先在編輯行程設定交通或重新計算。'];}
                 if(!window.confirm('部分交通待確認，是否查詢已選餐廳的相關路線？'))return;
                 const result=await retrySelectedFood(original,stopId,optionId);
                 const timed=scheduleDay(result.day);
                 if(timed.warnings.some(w=>w.includes('固定時間衝突')))throw Error(timed.warnings.join('；'));
                 const safe=productionCommit(original,timed.day);
                 next=safe.day;usedAiPending=true;
-                warnings=[...result.failures,...(safe.pending?['新查詢路線僅供預覽，交通資料仍待確認；所選餐廳可保存。']:[])];
+                warnings=[...warnings,...result.failures,...(safe.pending?['新查詢路線僅供預覽，交通資料仍待確認；所選餐廳可保存。']:[])];
               }
               if(!checkAdminEdit()||JSON.stringify(itineraryRef.current.days.find(d=>d.date===original.date))!==JSON.stringify(original))throw Error('行程已變更，請重新確認');
               if(!window.confirm(["確認餐廳？請發佈以同步給家人。",...warnings].join('\n')))return;
               if(!checkAdminEdit())return;
               if(usedAiPending){if(!applyAiDay(original,next))throw Error('行程已變更，請重新確認');}
-              else{unpublishedEditsRef.current=true;const updatedTrip={...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===original.date?next:d)};itineraryRef.current=updatedTrip;setItinerary(updatedTrip);}
+              else{unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;const updatedTrip={...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===original.date?next:d)};itineraryRef.current=updatedTrip;setItinerary(updatedTrip);}
               if(selectedStopRef.current?.id===stopId){const updated=next.stops.find(s=>s.id===stopId)!;selectedStopRef.current=updated;setSelectedStop(updated);}
             }catch(e){window.alert(e instanceof Error?e.message:String(e));}finally{aiFoodBusyRef.current=false;}
           }:undefined}

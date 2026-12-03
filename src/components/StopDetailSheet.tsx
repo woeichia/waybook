@@ -19,6 +19,7 @@ interface StopDetailSheetProps {
   foodDay?:ItineraryDay;
   onSelectFood?:(id:string)=>void;
   foodPreview?:boolean;
+  production?:boolean;
   localFoodAdder?:React.ReactNode;
   stop: ItineraryStop | null;
   gallery: string[];
@@ -33,7 +34,7 @@ interface StopDetailSheetProps {
   notificationSection?: 'memory'|'video'|null;
 }
 
-export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, localFoodAdder }) => {
+export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, production = false, localFoodAdder }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventHeaderRef = useRef<HTMLDivElement>(null);
@@ -316,7 +317,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
           <MemoryGallery stopId={stop.id} photos={memoryPhotos} onSave={onSaveMemories} readOnly={readOnly} onSound={onMemorySound}/>
           {!readOnly && <VideoPublishPanel stopId={stop.id}/>}
           <div ref={videoAnchor} className="scroll-mt-4"/>
-          {foodPreview?<div className="mt-5 border-t border-black/10 pt-4 text-xs text-[#5E5A52]">回憶短片 · 本機測試不連接雲端影片</div>:<CloudVideoGallery stopId={stop.id} readOnly={readOnly} posterSrc={images[0] || undefined} posterTitle={stop.title}/> }
+          {foodPreview&&!production?<div className="mt-5 border-t border-black/10 pt-4 text-xs text-[#5E5A52]">回憶短片 · 本機測試不連接雲端影片</div>:<CloudVideoGallery stopId={stop.id} readOnly={readOnly} posterSrc={images[0] || undefined} posterTitle={stop.title}/> }
           {!readOnly && <VideoPlayerLab/>}
           <div className="mt-5 pt-4 border-t border-black/10 space-y-3">
             {!readOnly && <>

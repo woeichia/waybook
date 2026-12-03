@@ -18,3 +18,13 @@ If any security, incorrect itinerary mutation, photo loss, conflict, build or pu
 - `node test_frontend_logic.cjs PATH_TO_INSTALLED_REPO` — pure TS utility checks with installed TypeScript. No browser or live API calls.
 
 Existing beta smoke tests previously accepted: conversation memory, genuine web search, follow-up search suppression, full-trip understanding, cross-date edit, dedicated preview, local persistence. Continue to preserve these. New Maps route details are preview-only in production; pending-route handling and cloud conversation sync improvements deferred.
+
+## V5.1.1 production checks
+
+- [ ] Production build and actual admin Maps search.
+- [ ] Reorder ordinary activity around intact optional pair; safe cross-day move/copy.
+- [ ] Confirm new restaurant and select it; retain original options and existing media.
+- [ ] Verify route preview and manually authored route data; preserve fixed reservations.
+- [ ] Pending routes do not hide production video gallery.
+- [ ] Family view, admin logout and explicit publishing.
+- [ ] Phone bell status and actual receipt of new-version push.

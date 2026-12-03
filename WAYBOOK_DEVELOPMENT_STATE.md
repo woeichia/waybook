@@ -15,3 +15,7 @@ Admin draft is stored separately on this browser with expected cloud revision an
 V5.1 source candidate prepared and checked in static/mocked/pure utility tests only. No live deployment, real React build or browser/production publishing verified here. User must perform build, administrator access/expiry, one AI edit and real publish smoke test. Preserve all accepted beta functionality, family passcode, media, social, push, fixed reservations and original manual workflow. Use the emergency Script Property `WAYBOOK_AI_PRODUCTION_DISABLED=true` if production AI needs disabling. No further feature expansion before release.
 
 Deferred: private cloud sync, document attachments, broad multi-day edits, automatic resolution of upstream pending route prerequisites, more elaborate animations, long-term route data design and comprehensive live device regression.
+
+## V5.1.1 source candidate
+
+Production uses the existing admin session and publishing mechanism. Manual location/timing and Food add controls now receive production callbacks. Manual structural edits preserve optional pairs, media and unrelated route data. Maps preview is temporary; Place IDs, administrator-entered text and preferences can be retained. The V5.1 notification sender completed; device delivery remains unverified. Private cloud chat sync remains deferred.
