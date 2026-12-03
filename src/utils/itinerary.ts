@@ -115,9 +115,10 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
         schedule: s.schedule && typeof s.schedule === 'object' ? (() => {
           const x = s.schedule as Record<string, unknown>;
           return {
-            durationMinutes: typeof x.durationMinutes === 'number' && Number.isFinite(x.durationMinutes) && x.durationMinutes > 0 && x.durationMinutes <= 1440 ? Math.round(x.durationMinutes) : undefined,
+            durationMinutes: typeof x.durationMinutes === 'number' && Number.isFinite(x.durationMinutes) && x.durationMinutes >= 0 && x.durationMinutes <= 1440 ? Math.round(x.durationMinutes) : undefined,
             travelFromPreviousMinutes: typeof x.travelFromPreviousMinutes === 'number' && Number.isFinite(x.travelFromPreviousMinutes) && x.travelFromPreviousMinutes >= 0 && x.travelFromPreviousMinutes <= 1440 ? Math.round(x.travelFromPreviousMinutes) : undefined,
             fixedStart: x.fixedStart === true,
+            ...(x.departure===true?{departure:true}:{}),
             ...(typeof x.originalPlannedTime==='string'?{originalPlannedTime:x.originalPlannedTime.slice(0,80)}:{}),
             ...(Number.isInteger(x.bufferMinutes)&&Number(x.bufferMinutes)>=0&&Number(x.bufferMinutes)<=720?{bufferMinutes:Number(x.bufferMinutes)}:{}),
           };
@@ -143,6 +144,8 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
     });
     const branchError = parseBranchData(normalizedDays[normalizedDays.length-1], d);
     if (branchError) return {ok:false,error:`Day ${i+1}: ${branchError}`};
+    const departureStops=stops.filter(s=>s.schedule?.departure);
+    if(departureStops.length&&(departureStops.length!==1||departureStops[0]!==stops[0]||stops[0].schedule?.durationMinutes!==0||!stops[0].schedule?.fixedStart||!/^([01]\d|2[0-3]):[0-5]\d$/.test(stops[0].time)||stops[0].foodOptions?.length||normalizedDays[normalizedDays.length-1].optionalGroups?.some(g=>g.eventIds.includes(stops[0].id))))return {ok:false,error:`Day ${i+1}: 出發站必須是首個一般活動，時間有效且停留為零`};
     // Only known, adjacent edge intentions are persisted; no cached Google response.
     const normalized=normalizedDays[normalizedDays.length-1];
     if(d.pendingRouteModes && typeof d.pendingRouteModes==='object' && !Array.isArray(d.pendingRouteModes)){

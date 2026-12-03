@@ -70,7 +70,7 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-[11px] font-medium text-[#5E5A52] tabular-nums">
-                          {stop.time}
+                          {stop.schedule?.departure?'出發 '+stop.time:stop.time}
                         </span>
                         <CategoryBadge category={stop.category} />
                       </div>

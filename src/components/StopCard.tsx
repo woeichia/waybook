@@ -46,7 +46,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, customPhotoUrl, onSele
           <div>
             <div className={`flex items-center justify-between gap-2 ${compact?"flex-wrap":""}`}>
               <span className="font-mono text-[11px] font-medium text-[#5E5A52] tabular-nums whitespace-nowrap">
-                {stop.time}
+                {stop.schedule?.departure?'出發 '+stop.time:stop.time}
               </span>
               <CategoryBadge category={stop.category} />
             </div>

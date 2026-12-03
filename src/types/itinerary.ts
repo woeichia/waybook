@@ -20,7 +20,7 @@ export interface ItineraryStop {
   mapQuery: string;
   transitToNext: string;
   /** Optional validated manual scheduling inputs; not routing API durations. */
-  schedule?: { durationMinutes?: number; travelFromPreviousMinutes?: number; fixedStart?: boolean; originalPlannedTime?:string; bufferMinutes?:number };
+  schedule?: { departure?:boolean; durationMinutes?: number; travelFromPreviousMinutes?: number; fixedStart?: boolean; originalPlannedTime?:string; bufferMinutes?:number };
 }
 
 export interface OptionalEventGroup { eventIds: [string, string]; selectedEventId?: string | null }

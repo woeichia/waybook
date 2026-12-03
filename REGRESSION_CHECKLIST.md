@@ -31,3 +31,10 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 
 ## V5.1.2
 - Insert blank event, delete it, verify original route. Test undo/redo, restore baseline, location change exclusion, media preservation, publish warning.
+
+
+## V5.1.3
+- Explicit optional first-stop departure anchor (zero stay); recalculate known routes, flag unknown routes and fixed conflicts.
+- ADMIN_EMAILS allowlist, per-email sessions and per-account local chat/draft keys; cloud conversation sync stays disabled.
+- Stable bell during verification, local push receipt diagnostics and repeated app-update alert request.
+- Live browser, multi-admin publishing conflict and notification delivery tests required.

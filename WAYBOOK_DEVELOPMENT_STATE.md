@@ -21,3 +21,10 @@ Deferred: private cloud sync, document attachments, broad multi-day edits, autom
 Production uses the existing admin session and publishing mechanism. Manual location/timing and Food add controls now receive production callbacks. Manual structural edits preserve optional pairs, media and unrelated route data. Maps preview is temporary; Place IDs, administrator-entered text and preferences can be retained. The V5.1 notification sender completed; device delivery remains unverified. Private cloud chat sync remains deferred.
 
 V5.1.2: session-only itinerary history, ordinary route recovery from snapshots. Branch/food route recovery remains manual. No notification subscription changes.
+
+
+## V5.1.3
+- Explicit optional first-stop departure anchor (zero stay); recalculate known routes, flag unknown routes and fixed conflicts.
+- ADMIN_EMAILS allowlist, per-email sessions and per-account local chat/draft keys; cloud conversation sync stays disabled.
+- Stable bell during verification, local push receipt diagnostics and repeated app-update alert request.
+- Live browser, multi-admin publishing conflict and notification delivery tests required.

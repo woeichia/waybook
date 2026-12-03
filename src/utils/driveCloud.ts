@@ -12,7 +12,7 @@ export function cloudRead<T>(params: Record<string, string>, timeout = 30000): P
 }
 
 // An admin session is a server-issued, fixed 12-hour credential; memory only.
-export type AdminSession = { token:string; expiresAt:number };
+export type AdminSession = { token:string; expiresAt:number; accountKey?:string };
 let activeAdmin:AdminSession|null=null;
 const expiredMessage='管理員登入已過期，請重新登入。';
 export async function startAdminSession(googleToken:string):Promise<AdminSession>{
@@ -20,6 +20,7 @@ export async function startAdminSession(googleToken:string):Promise<AdminSession
   if(!family)throw Error('家庭登入已過期，請先重新輸入家庭密碼');
   const result=await familyRequest<AdminSession>('adminLogin',{googleToken,familyToken:family.token},30000);
   if(!/^wbadmin_[a-f0-9]{64}$/.test(result?.token||'')||!Number.isFinite(result.expiresAt)||result.expiresAt<=Date.now())throw Error('管理員登入回應無效');
+  if(result.accountKey&&!/^(primary|admin-[A-Za-z0-9_-]{20,100}=*)$/.test(result.accountKey))throw Error('管理員帳號識別無效');
   activeAdmin=result;return result;
 }
 export function clearAdminSession(){activeAdmin=null;}

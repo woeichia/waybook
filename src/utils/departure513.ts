@@ -1,0 +1,5 @@
+import type {ItineraryDay} from '../types/itinerary';
+import {scheduleManualDay} from './manualProduction511';
+export function canMarkDeparture(day:ItineraryDay){const s=day.stops[0];return !!s&&!s.foodOptions?.length&&!day.optionalGroups?.some(g=>g.eventIds.includes(s.id))&&(!s.schedule?.fixedStart||s.schedule?.departure===true);}
+export function changeDeparture(day:ItineraryDay,time:string){if(!canMarkDeparture(day)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('出發時間無效，請核實首站及固定預約');const s=day.stops[0];return scheduleManualDay({...day,stops:[{...s,time,schedule:{...s.schedule,departure:true,fixedStart:true,durationMinutes:0,originalPlannedTime:time,travelFromPreviousMinutes:undefined}},...day.stops.slice(1)]});}
+export function clearDeparture(day:ItineraryDay):ItineraryDay{const s=day.stops[0];if(!s?.schedule?.departure)return day;return {...day,stops:[{...s,schedule:{...s.schedule,departure:undefined,fixedStart:false,durationMinutes:undefined,originalPlannedTime:s.time}},...day.stops.slice(1)]};}

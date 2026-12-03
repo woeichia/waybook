@@ -10,6 +10,7 @@ const DEVICE_KEY = 'waybook_push_device_v48';
 const SETUP_KEY = 'waybook_first_setup_v49';
 const HANDOFF_KEY = 'waybook_install_handoff_v491';
 const INTENT_KEY = 'waybook_push_intent_v491';
+const VERIFIED_KEY='waybook_push_verified_at_v513';
 const RECOVERY_KEY = 'waybook_push_recovered_endpoint_v491';
 function readLocal(k:string){try{return localStorage.getItem(k);}catch{return null;}}
 function writeLocal(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* Storage restricted */}}
@@ -68,6 +69,11 @@ export function PushSettings({adminToken}:{adminToken:string}) {
 
   const [ready,setReady]=useState(false);
   const [enabled,setEnabled]=useState(false);
+  const [verifiedAt,setVerifiedAt]=useState(()=>readLocal(VERIFIED_KEY)||'');
+  const [lastPush,setLastPush]=useState<{at:number;kind:string;status:string}|null>(null);
+  const [localSub,setLocalSub]=useState<'unknown'|'yes'|'no'>('unknown');
+  const [serverReg,setServerReg]=useState<'unknown'|'yes'|'no'>('unknown');
+  const verified=(yes:boolean)=>{const at=yes?new Date().toISOString():'';setVerifiedAt(at);if(yes)writeLocal(VERIFIED_KEY,at);else clearLocal(VERIFIED_KEY);};
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [stage,setStage]=useState('');
@@ -93,16 +99,18 @@ export function PushSettings({adminToken}:{adminToken:string}) {
         if(!currentAttempt())return;
         const compatible=await workerSupportsPush(registration.active);
         if(!currentAttempt())return;
-        if(!compatible){setReady(false);setEnabled(false);setHealth('uncertain');setMessage('請先完成新版 App 更新，或關閉所有 Waybook 視窗再重開。');return;}
+        if(!compatible){setReady(false);setServerReg('unknown');setHealth('uncertain');setMessage('請先完成新版 App 更新，或關閉所有 Waybook 視窗再重開。');return;}
         reg.current=registration;
+        // This is a local service-worker record, not an OS notification delivery receipt.
+        try{const channel=new MessageChannel();const timer=window.setTimeout(()=>channel.port1.close(),2500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(currentAttempt()&&e.data?.type==='WAYBOOK_PUSH_DIAGNOSTIC')setLastPush(e.data.record??null);};registration.active?.postMessage({type:'WAYBOOK_PUSH_DIAGNOSTIC'},[channel.port2]);}catch(_){}
         const current=await deadline(registration.pushManager.getSubscription(),8000,'讀取本機推播訂閱逾時');
         if(!currentAttempt())return;
-        sub.current=current;setReady(true);setStatusUncertain(false);
+        sub.current=current;setLocalSub(current?'yes':'no');setReady(true);setStatusUncertain(false);
         let intent=readLocal(INTENT_KEY);
         // Existing subscriptions from V4.9 indicate prior opt-in, unless explicitly disabled.
         if(!intent&&current){writeLocal(INTENT_KEY,'on');intent='on';}
-        if(intent==='off'){setEnabled(false);setHealth('off');return;}
-        if(Notification.permission!=='granted'||!current){setEnabled(false);setHealth(intent==='on'?'repair':'off');return;}
+        if(intent==='off'){verified(false);setServerReg('unknown');setEnabled(false);setHealth('off');return;}
+        if(Notification.permission!=='granted'||!current){verified(false);setServerReg('unknown');setEnabled(false);setHealth(intent==='on'?'repair':'off');return;}
         const status=await familyRead<{registered:boolean}>({action:'pushStatus',deviceId:deviceId(),endpoint:current.endpoint});
         if(!currentAttempt())return;
         let registered=status.registered===true;
@@ -114,8 +122,8 @@ export function PushSettings({adminToken}:{adminToken:string}) {
           if(registered){writeLocal(RECOVERY_KEY,current.endpoint);setMessage('已重新登錄此裝置。實際送達仍需測試確認。');}
         }
         if(!registered)setMessage('此訂閱未登錄或已失效，請按「修復推播訂閱」後重新啟用。');
-        setEnabled(registered);setStatusUncertain(false);setHealth(registered?'valid':'repair');
-      }catch(e){if(currentAttempt()){setEnabled(false);setStatusUncertain(true);setHealth('uncertain');setMessage('無法確認通知設定：'+(e instanceof Error?e.message:'請稍後重試'));}}
+        setServerReg(registered?'yes':'no');verified(registered);setEnabled(registered);setStatusUncertain(false);setHealth(registered?'valid':'repair');
+      }catch(e){if(currentAttempt()){setServerReg('unknown');setStatusUncertain(true);setHealth('uncertain');setMessage('無法確認通知設定：'+(e instanceof Error?e.message:'請稍後重試'));}}
       finally{running=false;if(currentAttempt())setChecked(true);if(queued&&alive){queued=false;void load(true);}}
     };
     refreshHealth.current=()=>void load(true);
@@ -195,7 +203,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
       const id=deviceId();
       const result=await familyRead<{registered:boolean}>({action:'pushRegister',deviceId:id,subscription:JSON.stringify(current.toJSON())},25000);
       if(result?.registered!==true)throw Error('伺服器未確認裝置登錄');
-      writeLocal(INTENT_KEY,'on');clearLocal(RECOVERY_KEY);setStatusUncertain(false);setHealth('valid');setEnabled(true);setMessage('此裝置已啟用旅程通知。');
+      writeLocal(INTENT_KEY,'on');clearLocal(RECOVERY_KEY);setStatusUncertain(false);setHealth('valid');setEnabled(true);setLocalSub('yes');setServerReg('yes');verified(true);setMessage('此裝置已啟用旅程通知。');
     }catch(e){
       setEnabled(false);setHealth('repair');
       const detail=e instanceof Error?(e.name==='Error'?e.message:e.name+'：'+e.message):'未知錯誤';
@@ -208,7 +216,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
     try{
       const current=await reg.current.pushManager.getSubscription();
       if(current){await current.unsubscribe();if(await reg.current.pushManager.getSubscription())throw Error('無法取消瀏覽器推播訂閱');}
-      sub.current=null;setEnabled(false);setHealth('off');rememberSetup();
+      sub.current=null;setLocalSub('no');setServerReg('no');verified(false);setEnabled(false);setHealth('off');rememberSetup();
       try{await familyRead({action:'pushRemove',deviceId:deviceId()});setMessage('此裝置已停止接收通知。');}
       catch{setMessage('本機已停止通知；雲端記錄將於下次傳送失敗時清除。');}
     }catch(e){setMessage(e instanceof Error?e.message:'無法關閉通知');}
@@ -221,7 +229,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
       // A separate next tap preserves user activation for a fresh subscribe.
       const current=await reg.current.pushManager.getSubscription();
       if(current){await current.unsubscribe();if(await reg.current.pushManager.getSubscription())throw Error('無法移除舊訂閱');}
-      sub.current=null;clearLocal(RECOVERY_KEY);setEnabled(false);setHealth('repair');
+      sub.current=null;setLocalSub('no');setServerReg('unknown');verified(false);clearLocal(RECOVERY_KEY);setEnabled(false);setHealth('repair');
       try{await familyRead({action:'pushRemove',deviceId:deviceId()});}catch{/* Old endpoint cleanup is also handled by sender. */}
       setMessage('舊訂閱已移除。請按「啟用通知」完成重新登錄。');
     }catch(e){setMessage(e instanceof Error?e.message:'修復失敗');}
@@ -235,21 +243,23 @@ export function PushSettings({adminToken}:{adminToken:string}) {
     finally{setBusy(false);}
   };
   return <div className="relative shrink-0">
-    <button type="button" aria-label="通知設定" aria-expanded={open} onClick={()=>{if(supported)setPermission(Notification.permission);if(!open)refreshHealth.current();setOpen(v=>!v);}} className="min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center bg-[#F4F2ED] ring-1 ring-black/10 text-[#5E5A52]">{enabled&&health==='valid'?<BellRing className="w-4 h-4 text-[#1F3FB0]"/>:<Bell className="w-4 h-4"/>}</button>
-    {open&&<><div className="fixed inset-0 z-[59] bg-black/25" onClick={()=>setOpen(false)}/><div role="dialog" aria-label="通知設定" className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] w-[min(320px,88vw)] rounded-2xl bg-[#F4F2ED] p-4 shadow-lg ring-1 ring-black/10 text-left space-y-2">
+    <button type="button" aria-label="通知設定" aria-expanded={open} onClick={()=>{if(supported)setPermission(Notification.permission);if(!open)refreshHealth.current();setOpen(v=>!v);}} className="min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center bg-[#F4F2ED] ring-1 ring-black/10 text-[#5E5A52]">{permission==='granted'&&readLocal(INTENT_KEY)!=='off'&&(enabled||!!verifiedAt)&&(health==='valid'||health==='checking'||health==='uncertain')?<BellRing className={'w-4 h-4 '+(health==='uncertain'?'text-amber-700':'text-[#1F3FB0]')}/>:<Bell className="w-4 h-4"/>}</button>
+    {open&&<><div className="fixed inset-0 z-[59] bg-black/25" onClick={()=>setOpen(false)}/><div role="dialog" aria-label="通知設定" className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] max-h-[85dvh] overflow-y-auto w-[min(340px,88vw)] rounded-2xl bg-[#F4F2ED] p-4 shadow-lg ring-1 ring-black/10 text-left space-y-2">
       <div className="flex items-center justify-between"><b className="text-sm">通知設定</b><button type="button" aria-label="關閉通知設定" onClick={()=>setOpen(false)} className="p-2 text-xs">✕</button></div>
-      <p className="text-[10px] text-[#5E5A52]">Waybook V5.1.2{import.meta.env.VITE_WAYBOOK_BUILD_ID?` · ${String(import.meta.env.VITE_WAYBOOK_BUILD_ID).slice(0,7)}`:' · local'}</p>
+      <p className="text-[10px] text-[#5E5A52]">Waybook V5.1.3{import.meta.env.VITE_WAYBOOK_BUILD_ID?` · ${String(import.meta.env.VITE_WAYBOOK_BUILD_ID).slice(0,7)}`:' · local'}</p>
       <p className="text-xs text-[#5E5A52]">此裝置接收行程、回憶及 App 更新通知。App 鎖定時仍可收到不含私人內容的通知。</p>
       {!key?<p className="text-xs">推播尚未設定。</p>:mobile&&!standalone?<p className="text-xs">請先加入主畫面，再從 App 圖示開啟。{ios?'（iOS 16.4 以上）':''}</p>:!supported?<p className="text-xs">此瀏覽器不支援 Web Push。</p>:!ready?<><p className="text-xs">正在等待 App 服務啟用，請稍後重開。</p><button type="button" onClick={()=>refreshHealth.current()} className="text-xs underline">重新確認通知服務</button></>:<>
         <p className="text-xs font-medium">{health==='checking'?'正在確認通知狀態…':health==='uncertain'?'通知狀態尚未確認':enabled?'已啟用通知':health==='repair'?'通知需要重新設定':'尚未啟用通知'}</p>
         <p className="text-xs text-[#5E5A52]">瀏覽器通知權限：{permission==='granted'?'已允許':permission==='denied'?'已封鎖':'尚未授權'}</p>
+        
         {stage&&<p role="status" className="text-xs text-[#1F3FB0]">{stage}</p>}
-        <button type="button" disabled={busy||health==='checking'} onClick={()=>void (enabled?disable():enable())} className="w-full min-h-10 rounded-xl bg-[#1F3FB0] text-white text-xs disabled:opacity-50">{busy?'處理中…':enabled?'關閉通知':'啟用通知'}</button>
+        <button type="button" disabled={busy||health==='checking'||health==='uncertain'} onClick={()=>void (enabled?disable():enable())} className="w-full min-h-10 rounded-xl bg-[#1F3FB0] text-white text-xs disabled:opacity-50">{busy?'處理中…':enabled?'關閉通知':'啟用通知'}</button>
         {permission==='denied'&&<p className="text-xs">{ios?'請到 iPhone 設定 → 通知 → 台灣2026（若有顯示），開啟允許通知。':'請在 Chrome 網站設定中允許 woeichia.github.io 的通知，並確認手機允許 Chrome 通知。'} 返回後重新確認。</p>}
         <button type="button" disabled={busy||health==='checking'} onClick={()=>refreshHealth.current()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">重新確認通知狀態</button>
         {sub.current&&<button type="button" disabled={busy||health==='checking'} onClick={()=>void repair()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">修復推播訂閱</button>}
         {!enabled&&sub.current&&<button type="button" disabled={busy||health==='checking'} onClick={()=>void disable()} className="text-xs underline">移除此裝置訂閱</button>}
       </>}
+      <details className="text-xs space-y-1"><summary>通知診斷</summary><p>本機訂閱：{localSub==='yes'?'存在':localSub==='no'?'不存在':'尚未確認'}</p><p>雲端登錄：{serverReg==='yes'?'已確認':serverReg==='no'?'未登錄':'尚未確認'}</p><p>最後成功核實：{verifiedAt?new Date(verifiedAt).toLocaleString('zh-TW'):'尚無紀錄'}</p><p>最後推播：{lastPush?new Date(lastPush.at).toLocaleString('zh-TW')+' · '+lastPush.kind+' · '+lastPush.status:'新版服務尚無紀錄'}</p><p>display-requested 代表系統接受顯示要求，不保證實際看到通知。</p></details>
       {mobile&&<button type="button" onClick={reopenSetup} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">重新開啟初次設定</button>}
       {adminToken&&<button type="button" disabled={busy} onClick={()=>void test()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs disabled:opacity-50">發送測試通知（所有訂閱裝置）</button>}
       {message&&<p role="status" className="text-xs break-words text-[#5E5A52]">{message}</p>}
