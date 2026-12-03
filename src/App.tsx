@@ -1,3 +1,4 @@
+import { clearLiveRoutes } from './utils/liveRouteDisplay552';
 import {DepartureSettings513} from "./components/DepartureSettings513";
 import { recoverConnections } from './utils/editRecovery512';
 import { MapsLocalPanel } from './components/MapsLocalPanel';
@@ -165,7 +166,7 @@ export default function App() {
   const editedGalleryIdsRef = React.useRef(new Set<string>());
 
   const expireAdmin = (message='管理員登入已逾時，已自動登出。') => {
-    clearAdminSession();setAdminAccount('');setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);setAiOpen(false);setAiMounted(false);
+    clearAdminSession();clearLiveRoutes();setAdminAccount('');setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);setAiOpen(false);setAiMounted(false);
     const notice=message+(unpublishedEditsRef.current?' 未發佈修改暫時保留在此頁，請重新登入後發佈，勿重新整理或關閉。':'');
     setAdminNotice(notice);setCloudStatus(notice);
   };
@@ -181,7 +182,7 @@ export default function App() {
     check();
     return()=>{clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);window.removeEventListener('waybook:adminExpired',reject);};
   },[adminToken,adminExpiresAt]);
-  useEffect(()=>()=>clearAdminSession(),[]);
+  useEffect(()=>()=>{clearAdminSession();clearLiveRoutes();},[]);
   useEffect(()=>{
     if(!canUseAi||cloudBusy||!adminToken||aiDraftRestoreToken.current===adminToken)return;
     aiDraftRestoreToken.current=adminToken;

@@ -1,7 +1,10 @@
+import { routeDisplay, subscribeLiveRoutes, liveRouteRevision } from '../utils/liveRouteDisplay552';
+import { RouteLink552, LiveRoute552 } from './RouteLink552';
+import { edges, inactive } from '../utils/branchRoutes';
 import { FoodOptions } from './FoodOptions';
 import type { ItineraryDay } from '../types/itinerary';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Camera, Clock, Images, Loader2, MapPin, Navigation, RotateCcw, Star, Trash2, X } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowLeft, ArrowRight, Camera, Clock, Images, Loader2, MapPin, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { PhotoSwipeStage } from './PhotoSwipeStage';
 import type { ItineraryStop } from '../types/itinerary';
 import { buildStopMapsUrl } from '../utils/itinerary';
@@ -35,6 +38,7 @@ interface StopDetailSheetProps {
 }
 
 export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery, memoryPhotos, onSaveMemories, onSaveGallery, onGalleryTick, onMemorySound, sourceRect, onClose, readOnly = false, notificationSection, foodDay, onSelectFood, foodPreview = false, production = false, localFoodAdder }) => {
+  useSyncExternalStore(subscribeLiveRoutes,liveRouteRevision,liveRouteRevision);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventHeaderRef = useRef<HTMLDivElement>(null);
@@ -310,7 +314,15 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
           <h3 id="stop-detail-title" className="mt-2 font-calligraphy text-[26px] font-semibold text-[#1A1A1A]">{stop.title}</h3>
           <div className="mt-2 flex gap-1.5 text-xs text-[#5E5A52]"><MapPin className="w-3.5 h-3.5 text-[#1F3FB0]"/>{stop.locationName}</div>
           {stop.description && <p className="mt-4 text-sm leading-relaxed text-[#3F3D38]">{stop.description}</p>}
-          {stop.transitToNext.trim() && <div className="mt-4 rounded-xl bg-[#EDEBE6] p-3 flex gap-2 text-xs text-[#5E5A52]"><Navigation className="w-4 h-4 text-[#1F3FB0] shrink-0"/>前往下一站：{stop.transitToNext}</div>}
+          {(() => {
+            if(stop.foodOptions?.length)return !stop.selectedFoodOptionId&&stop.transitToNext.trim()?<p className="mt-4 rounded-xl bg-[#EDEBE6] p-3 text-xs text-[#5E5A52]">前往下一站：{stop.transitToNext}</p>:null; // restaurant cards below own their exact route links
+            const outgoing=foodDay?edges(foodDay).filter(e=>e.fromEventId===stop.id).flatMap(e=>{const next=foodDay.stops.find(s=>s.id===e.toEventId);return next&&!inactive(foodDay,next.id)?[{next,...routeDisplay(foodDay,stop,next)}]:[]}):[];
+            const visible=outgoing.filter(x=>x.link||x.live||x.saved?.notes);
+            return visible.length||stop.transitToNext.trim()?<div className="mt-4 rounded-xl bg-[#EDEBE6] p-3 text-xs text-[#5E5A52] space-y-1">
+             {stop.transitToNext.trim()&&!visible.some(x=>x.live)&&<p>前往下一站：{stop.transitToNext}</p>}
+             {visible.map(x=><div key={x.next.id}><div className="flex items-center gap-1"><span className="flex-1">{x.next.title}</span>{x.link&&<RouteLink552 link={x.link}/>}</div>{x.saved?.notes&&(!x.live||x.saved.durationMinutes!=null)&&x.saved.notes!==stop.transitToNext&&<p>{x.saved.notes}</p>}{x.live&&<LiveRoute552 preview={x.live}/>}</div>)}
+            </div>:null;
+          })()}
           {stop.foodOptions?.length ? <FoodOptions key={stop.id} stop={stop} day={foodDay} onSelect={onSelectFood} allowPending={foodPreview}/> : null}
           {localFoodAdder}
           <div ref={memoryAnchor} className="scroll-mt-4"/>
@@ -330,7 +342,7 @@ export const StopDetailSheet: React.FC<StopDetailSheetProps> = ({ stop, gallery,
             {showingOriginal && <p className="text-xs text-[#5E5A52]">尚未上傳照片，目前顯示內建景點圖片。上傳後第一張會取代封面。</p>}
             {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
             </>}
-            <a href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-[#1F3FB0] text-white flex items-center justify-center gap-2 text-sm font-semibold">在 Google Maps 開啟導航 <ArrowUpRight className="w-4 h-4"/></a>
+            <a href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-[#1F3FB0] text-white flex items-center justify-center gap-2 text-sm font-semibold">在 Google Maps 查看地點 <MapPin className="w-4 h-4"/></a>
           </div>
         </div>
       </div>

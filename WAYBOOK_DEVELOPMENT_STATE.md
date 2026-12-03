@@ -1,3 +1,7 @@
+# V5.1.5.2 — Final navigation and route display correction
+
+Production frontend correction on top of V5.1.5.1; no backend or schema change. New liveRouteDisplay552.ts is a transient view adapter only, not another routing engine. calculateLeg is the existing single calculation point; it emits successful route results for display. The map is keyed by date, event IDs and resolved location signatures, filtered by route mode; no persistent storage, export, publishing or API-response reuse. Data expires after 10 minutes and on logout/reload. RouteLink552.tsx displays compact direction icons and clearly attributed preview values. Restaurant display resolves each option independently; main route uses selected option data. For unselected alternatives, exact links are available where both points are known, while branch route details remain subject to existing selection rules. Same-slot alternatives are not connected. Adjacent food-choice groups remain unsupported for automatic route resolution. Independent manual durations are still saved through the existing fields, and existing scheduling logic is unchanged.
+
 # V5.1.5.1 — Restaurant save correction
 
 - Frontend correction only; no schema/backend change. Maps directions/durations remain temporary previews. Publishing remains explicit.

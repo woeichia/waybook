@@ -1,15 +1,17 @@
-import React, { useLayoutEffect, useRef, useState, useId } from 'react';
+import { routeDisplay, subscribeLiveRoutes, liveRouteRevision } from '../utils/liveRouteDisplay552';
+import React, { useLayoutEffect, useRef, useState, useId, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { ArrowUpRight, Navigation } from 'lucide-react';
+import { MapPin, Navigation } from 'lucide-react';
 import type { ItineraryDay, ItineraryStop } from '../types/itinerary';
-import { slots, inactive, routeMinutes, routeInstructions, routeModes, routeVisible, previewDay, travelSummary, type RoutePreview } from '../utils/branchRoutes';
+import { slots, inactive, routeMinutes, routeInstructions, routeModes, routeVisible, previewDay, travelSummary, withoutTravelDuration, type RoutePreview } from '../utils/branchRoutes';
 import { TransportDisclosure } from './TransportDisclosure';
 import { DayRouteStroke, DayRouteRail, routeBandPaths, DAY_ROUTE_ANCHOR } from './DayRouteStroke';
 import { StopCard } from './StopCard';
 import { CategoryBadge } from './CategoryBadge';
-import { buildStopMapsUrl, buildFullDayMapsUrl, pendingRouteMapsUrl } from '../utils/itinerary';
+import { buildStopMapsUrl, buildFullDayMapsUrl } from '../utils/itinerary';
 interface Props {day:ItineraryDay; photos?:Record<string,string[]>; onSelect?:(stop:ItineraryStop,rect:DOMRect)=>void; preview:RoutePreview; onPreview:(ids:[string,string],id:string|null)=>void; onConfirm?:(ids:[string,string],id:string|null)=>void; route?:boolean}
 export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,route=false}:Props) {
+ useSyncExternalStore(subscribeLiveRoutes,liveRouteRevision,liveRouteRevision);
  const effective=previewDay(day,preview), allRows=slots(day), rows=allRows.map(row=>row.filter(stop=>!inactive(effective,stop.id))), reduced=useReducedMotion();
  const [interacted,setInteracted]=useState(false);
  const animated=route&&!reduced&&!interacted, step=.85;
@@ -51,7 +53,7 @@ export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,
   const linear=row.length===1&&next.length===1, junction=width/2;
   const from=row.filter(s=>!inactive(effective,s.id));
   const pairs:[ItineraryStop,ItineraryStop][][]=next.length===2?next.map(b=>from.map(a=>[a,b] as [ItineraryStop,ItineraryStop])):row.map(a=>[[a,next[0]]]);
-  const instructions=pairs.map(ps=>ps.map(([a,b])=>({key:JSON.stringify([a.id,b.id]),from:a.title,text:routeInstructions(day,a,b,!route),modeKeys:routeModes(day,a,b),enabled:routeVisible(effective,a,b),duration:route?routeMinutes(day,a,b):undefined,liveLink:route?pendingRouteMapsUrl(day,a,b):undefined})).filter(x=>x.text||x.modeKeys.length||x.duration!=null));
+  const instructions=pairs.map(ps=>ps.map(([a,b])=>{const info=routeDisplay(day,a,b);const enabled=routeVisible(effective,a,b);const label=(r:ItineraryStop[],s:ItineraryStop)=>r.length===2?(r.findIndex(x=>x.id===s.id)===0?'A':'B'):'';return {key:JSON.stringify([a.id,b.id]),from:a.title,text:info.foodScoped?(route?info.saved?.notes??'':withoutTravelDuration(info.saved?.notes??'')):routeInstructions(day,a,b,!route),modeKeys:info.foodScoped||info.modeKeys.length?info.modeKeys:routeModes(day,a,b),enabled,duration:route?(info.foodScoped?info.saved?.durationMinutes??undefined:routeMinutes(day,a,b)):undefined,live:info.live,link:info.link?{...info.link,shortLabel:!linear?`${label(row,a)||'起'}→${label(next,b)||'迄'}`:undefined}:undefined};}).filter(x=>x.text||x.modeKeys.length||x.duration!=null||x.link||x.live));
   // Deduplicate only identical ordered, known mode lists on unresolved connections.
   const items=instructions.flat();
   const shared= !linear && items.length===pairs.flat().length && items.length>1 && items.every(x=>!x.enabled&&x.modeKeys.length>0&&JSON.stringify(x.modeKeys)===JSON.stringify(items[0].modeKeys));
@@ -66,12 +68,12 @@ export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,
   // Route-only geometry: connector bands live outside the transport content.
   // Their height is independent of wrapped instructions, and no masking is needed.
   if(route||!linear){
-   const showInfo=items.some(x=>x.modeKeys.length>0||(x.enabled&&(!!x.text||x.duration!=null)));
+   const showInfo=items.some(x=>x.modeKeys.length>0||x.link||(x.enabled&&(!!x.text||x.duration!=null||x.live)));
    if(linear){
     return <motion.div layout={reduced?false:"position"} transition={{layout:layoutTransition}} className="relative" style={{minHeight:48}}>
      {straightRail(i*step+.24,.55)}
      {showInfo&&<motion.div {...anim(i*step+.4)} className="relative w-full pl-10 py-[26px] text-center">
-      {items.map(item=><TransportDisclosure key={item.key} text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined}/>)}
+      {items.map(item=><TransportDisclosure key={item.key} text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined} links={item.link?[item.link]:[]} live={item.live} showLiveDuration={route}/>)}
      </motion.div>}
     </motion.div>;
    }
@@ -87,8 +89,8 @@ export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,
     {band(bandPaths(source,lanes,topHeight,row.length===2&&next.length===2&&lanes.length===2),topHeight,0)}
     <div className="relative">
      <motion.div {...anim(i*step+.4)} className={`relative w-full grid gap-2 items-stretch ${!shared&&pairs.length===2?'grid-cols-2':'grid-cols-1'} ${linear?'pl-10':''}`}>
-      {shared?<TransportDisclosure text="" modeKeys={items[0].modeKeys} enabled={false}/>:instructions.map((entries,j)=><div key={j} className="min-w-0 flex flex-col justify-center text-center">
-       {entries.map(item=><TransportDisclosure key={item.key} text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined} from={pairs[j].length>1?item.from:undefined}/>)}
+      {shared?<TransportDisclosure text="" modeKeys={items[0].modeKeys} enabled={false} links={items.flatMap(item=>item.link?[item.link]:[])}/>:instructions.map((entries,j)=><div key={j} className="min-w-0 flex flex-col justify-center text-center">
+       {entries.map(item=><TransportDisclosure key={item.key} text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined} from={pairs[j].length>1?item.from:undefined} links={item.link?[item.link]:[]} live={item.live} showLiveDuration={route}/>)}
       </div>)}
      </motion.div>
     </div>
@@ -101,8 +103,8 @@ export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,
 
     {lines.map((l,k)=><motion.path key={k} d={l.d} fill="none" stroke={route&&l.faded?'#B9B5AD':color} strokeWidth={route?1.5:2} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" opacity={l.faded?(route?.35:.18):1} initial={animated?{pathLength:0}:false} animate={{pathLength:1}} transition={{duration:animated?(linear?.55:.27):0,delay:animated?i*step+.24+l.phase*.28:0,ease:'linear'}}/>)}</g></svg>}
    <motion.div {...anim(i*step+.4)} className={`relative w-full grid gap-2 items-start ${!shared&&pairs.length===2?'grid-cols-2':'grid-cols-1'} ${linear&&route?'pl-10':''}`}>
-    {shared?<TransportDisclosure text="" modeKeys={items[0].modeKeys} enabled={false}/>:instructions.map((items,j)=><div key={j} className={`min-w-0 ${linear&&route?'text-left':'text-center'} ${inactive(effective,(next.length===2?next[j]:row[j]).id)?'opacity-40':''}`}>
-     {items.map(item=><React.Fragment key={item.key}><TransportDisclosure text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined} from={pairs[j].length>1?item.from:undefined}/>{item.enabled&&item.liveLink&&<a className="inline-flex gap-1 items-center mt-1 text-xs text-[#1F3FB0] underline" href={item.liveLink} target="_blank" rel="noopener noreferrer">Google Maps 即時路線 <ArrowUpRight className="w-3 h-3"/></a>}</React.Fragment>)}
+    {shared?<TransportDisclosure text="" modeKeys={items[0].modeKeys} enabled={false} links={items.flatMap(item=>item.link?[item.link]:[])}/>:instructions.map((items,j)=><div key={j} className={`min-w-0 ${linear&&route?'text-left':'text-center'} ${inactive(effective,(next.length===2?next[j]:row[j]).id)?'opacity-40':''}`}>
+     {items.map(item=><React.Fragment key={item.key}><TransportDisclosure text={item.text} modeKeys={item.modeKeys} enabled={item.enabled} duration={item.enabled?item.duration:undefined} from={pairs[j].length>1?item.from:undefined} links={item.link?[item.link]:[]} live={item.live} showLiveDuration={route}/></React.Fragment>)}
     </div>)}
    </motion.div>
   </motion.div>;
@@ -116,7 +118,7 @@ export function BranchTimeline({day,photos,onSelect,preview,onPreview,onConfirm,
  <AnimatePresence initial={false} mode="popLayout">{row.map((stop,j)=>{const faded=inactive(effective,stop.id),confirmed=!!group?.selectedEventId;return <motion.div data-waybook-stop-id={stop.id} key={stop.id} layout={!reduced} initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0,transition:{duration:reduced?0:.14}}} transition={{layout:layoutTransition,duration:reduced?0:.2}} className="min-w-0 flex flex-col relative" style={route&&row.length===1&&next?{minHeight:nodeDiameter+nodeGap}:undefined}>
  {route&&row.length===1&&next&&straightRail(i*step,.24,nodeDiameter+nodeGap)}
  <div className={`flex-1 ${route?'':'[&>article]:h-full'} ${faded?'opacity-40':''}`}>
- {route?<div className={`relative ${row.length===2?'flex flex-col items-center text-center gap-1 rounded-xl bg-white/50 p-2 h-full':'flex items-start gap-2.5'}`}><span className="flex shrink-0 w-7 h-7 rounded-full bg-[#1F3FB0] text-white items-center justify-center text-xs font-semibold tabular-nums">{i+1}{row.length===2?(j===0?'A':'B'):''}</span><div className={`min-w-0 flex-1 ${row.length===1?'pr-10':''}`}><div className={`flex flex-wrap items-center gap-1.5 ${row.length===2?'justify-center':''}`}><span className="font-mono text-[11px] font-medium text-[#5E5A52] tabular-nums">{stop.schedule?.departure?'出發 '+stop.time:stop.time}</span><CategoryBadge category={stop.category}/></div><h4 className="mt-1 text-[15px] font-semibold text-[#1A1A1A] leading-snug break-words">{stop.title}</h4><p className="mt-0.5 text-xs text-[#5E5A52] break-words">{stop.locationName}</p><a href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${stop.title} in Google Maps`} className={`${row.length===1?'absolute right-0 top-0':'mt-2'} inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full bg-[#EDEBE6] text-[#1F3FB0] ring-1 ring-black/[0.06]`}><ArrowUpRight className="w-4 h-4"/></a></div></div>:<StopCard compact={row.length===2} stop={stop} customPhotoUrl={photos?.[stop.id]?.[0]??''} onSelect={onSelect!}/>}
+ {route?<div className={`relative ${row.length===2?'flex flex-col items-center text-center gap-1 rounded-xl bg-white/50 p-2 h-full':'flex items-start gap-2.5'}`}><span className="flex shrink-0 w-7 h-7 rounded-full bg-[#1F3FB0] text-white items-center justify-center text-xs font-semibold tabular-nums">{i+1}{row.length===2?(j===0?'A':'B'):''}</span><div className={`min-w-0 flex-1 ${row.length===1?'pr-10':''}`}><div className={`flex flex-wrap items-center gap-1.5 ${row.length===2?'justify-center':''}`}><span className="font-mono text-[11px] font-medium text-[#5E5A52] tabular-nums">{stop.schedule?.departure?'出發 '+stop.time:stop.time}</span><CategoryBadge category={stop.category}/></div><h4 className="mt-1 text-[15px] font-semibold text-[#1A1A1A] leading-snug break-words">{stop.title}</h4><p className="mt-0.5 text-xs text-[#5E5A52] break-words">{stop.locationName}</p><a href={buildStopMapsUrl(stop.mapQuery,stop.localPlaceId)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${stop.title} in Google Maps`} className={`${row.length===1?'absolute right-0 top-0':'mt-2'} inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full bg-[#EDEBE6] text-[#1F3FB0] ring-1 ring-black/[0.06]`}><MapPin className="w-4 h-4"/></a></div></div>:<StopCard compact={row.length===2} stop={stop} customPhotoUrl={photos?.[stop.id]?.[0]??''} onSelect={onSelect!}/>}
  </div>
  {group&&<div className="text-center text-xs py-2 text-[#5E5A52] space-y-1">{confirmed?<><p>{group.selectedEventId===stop.id?'✓ 已前往':'未前往'}</p>{!route&&onConfirm&&group.selectedEventId===stop.id&&<button type="button" className="rounded-full bg-white px-2 py-2 text-[#1F3FB0]" onClick={()=>confirm(group.eventIds,null)}>解除確認</button>}</>:<><button type="button" aria-pressed={chosen===stop.id} className={`rounded-full px-2 py-2 ${chosen===stop.id?'bg-[#1F3FB0] text-white':'bg-white text-[#1F3FB0]'}`} onClick={()=>choose(group.eventIds,chosen===stop.id?null:stop.id)}>{chosen===stop.id?'取消預覽 · 查看其他選項':'預覽此行程'}</button>{!route&&onConfirm&&chosen===stop.id&&<button type="button" className="block mx-auto rounded-full bg-[#1F3FB0] text-white px-2 py-2" onClick={()=>confirm(group.eventIds,stop.id)}>確認實際前往</button>}</>}</div>}
  </motion.div>})}</AnimatePresence>

@@ -1,3 +1,19 @@
+# V5.1.5.2 — Navigation and route display checks
+
+## Automated checks on reconstructed V5.1.5.1 production baseline
+- 9 previous V5.1.5 and 5 V5.1.5.1 regression checks passed.
+- 14 new checks: ordinary/unknown-mode links; invalid/non-adjacent edges; independent restaurant endpoints; optional × restaurant and optional × optional combinations; display after saving; verified place change; transport change; stale parent route isolation; export isolation; Timeline/Day Route distinction; preview expiry/logout; actual calculateLeg with mocked response/failure.
+- 4 mocked component-render checks: restaurant card directions and estimate; unresolved optional Timeline links; selected optional Day Route with time/Timeline without time; ordinary Day Route. These are not real browser screenshots or layout checks.
+- 15 TypeScript/TSX files passed syntax/transpile checks; new pure route presentation helper passed strict TypeScript checking.
+
+## Live acceptance (required before declaring final)
+1. Verify the corrected restaurant's saved Place ID. Calculate inbound/outbound and save; reopen the card without reloading. The matching Google Maps estimate should appear with the original query time and an unsaved label. The other restaurant's card must remain independent.
+2. Tap the location pin (one point), incoming direction icon (prior point → restaurant), outgoing direction icon (restaurant → next point).
+3. Try ordinary and optional routes; verify exact branch endpoints and no route between alternatives in the same slot. Timeline hides journey durations; Day Route shows them. Check on narrow phone screens.
+4. Independently verified route duration/notes can be entered in existing fields; save, refresh and confirm they persist. A Maps preview alone does not enter the saved JSON or affect persistent schedule.
+5. Reload or log out: temporary Maps results disappear. Confirm saved routes, fixed reservations, and images remain.
+6. Run build on actual repo and confirm GitHub deployment, installed PWA version, and family view.
+
 # V5.1.5.1 — Restaurant save correction
 
 - Verify Maps result fills name after confirmation; save, reopen, export. Same Place ID preserves routes; different Place ID marks pending. Rejected saves show error; fixed bookings retain selection and location.

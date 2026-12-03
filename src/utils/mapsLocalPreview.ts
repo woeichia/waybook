@@ -1,3 +1,4 @@
+import { rememberLiveRoute, liveRouteGeneration } from './liveRouteDisplay552';
 import type {TravelRoute,ItineraryStop,ItineraryDay,FoodOption} from '../types/itinerary';
 import {edges,modes} from './branchRoutes';
 import {plannedTime, startTime, stay, formatTime} from './durationSchedule';
@@ -7,6 +8,7 @@ import {mapsRequest as request} from './mapsCloudTest';
 export async function searchPlaces(query:string):Promise<Place[]>{const r=await request('search',{query});return r.places??[];}
 function point(s:ItineraryStop,place?:Place){return place?{placeId:place.id}:s.localPlaceId?{placeId:s.localPlaceId}:{address:s.mapQuery||s.locationName||s.title};}
 export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,date:string,place?:Place,targetId?:string,mrtOnly=false):Promise<TravelRoute>{
+ const requestGeneration=liveRouteGeneration();
  const travelMode=mode==='walking'?'WALK':mode==='mrt'?'TRANSIT':'DRIVE';
  const getEnd=(t:string)=>t.match(/(?:[-–—~～至]\s*)(\d{1,2}:\d{2})\s*$/)?.[1];
  const departureStart=startTime(a.time);const confirmedEnd=getEnd(a.time)??(a.schedule?.departure&&departureStart!==null?formatTime(departureStart):undefined);const end=confirmedEnd??getEnd(plannedTime(a));const estimatedDeparture=travelMode==='TRANSIT'&&!confirmedEnd&&!!end;
@@ -20,7 +22,9 @@ export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,dat
  }if(list.at(-1)!==m)list.push(m);}
  if(mrtOnly&&!list.includes('mrt'))throw Error('Google Maps 未提供含捷運的路線；原有交通不變，請改選其他方式');
  if(!list.length){if(travelMode==='TRANSIT')throw Error('Google Maps 未提供交通方式明細');list.push(mode);}
- return {fromEventId:a.id,toEventId:b.id,durationMinutes:Math.ceil(duration/60),transportModes:list,transportMode:list.length>1?'mixed':list[0],notes:(notes.join('；')||list.map(m=>modes[m]).join(' ＋ '))+(estimatedDeparture?'（依原定出發時間估算，待確認）':'')};
+ const result:TravelRoute={fromEventId:a.id,toEventId:b.id,durationMinutes:Math.ceil(duration/60),transportModes:list,transportMode:list.length>1?'mixed':list[0],notes:(notes.join('；')||list.map(m=>modes[m]).join(' ＋ '))+(estimatedDeparture?'（依原定出發時間估算，待確認）':'')};
+ rememberLiveRoute(date,a,b,mode,result,departureTime,place?.id,targetId,requestGeneration);
+ return result;
 }
 export async function affectedRoutes(day:ItineraryDay,stop:ItineraryStop,place:Place,inMode:Mode,outMode:Mode){const result:TravelRoute[]=[];for(const e of edges(day).filter(e=>e.fromEventId===stop.id||e.toEventId===stop.id)){const a=day.stops.find(s=>s.id===e.fromEventId)!,b=day.stops.find(s=>s.id===e.toEventId)!;if((a.id!==stop.id&&a.foodOptions?.length)||(b.id!==stop.id&&b.foodOptions?.length))throw Error('相鄰餐廳選項需先確定地點');result.push(await calculateLeg(a,b,b.id===stop.id?inMode:outMode,day.date,place,stop.id));}return result;}
 export function applyLocation(day:ItineraryDay,stop:ItineraryStop,place:Place,routes:TravelRoute[]):ItineraryDay{const ids=new Set(routes.map(r=>JSON.stringify([r.fromEventId,r.toEventId])));return {...day,stops:day.stops.map(s=>{let n=s.id===stop.id?{...s,locationName:place.displayName.text,mapQuery:place.formattedAddress,localPlaceId:place.id,localQuery:stop.localQuery||stop.mapQuery||stop.title}:s;const out=routes.filter(r=>r.fromEventId===s.id),inc=routes.filter(r=>r.toEventId===s.id);if(out.length)n={...n,transitToNext:out.length===1?out[0].notes??'':''};if(inc.length)n={...n,schedule:{...n.schedule,travelFromPreviousMinutes:inc.length===1?inc[0].durationMinutes??undefined:undefined}};return n;}),travelRoutes:[...(day.travelRoutes??[]).filter(r=>!ids.has(JSON.stringify([r.fromEventId,r.toEventId]))),...routes]};}

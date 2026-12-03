@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { ItineraryStop } from '../types/itinerary';
 import { buildStopMapsUrl } from '../utils/itinerary';
 import { CategoryBadge } from './CategoryBadge';
@@ -82,8 +82,8 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, customPhotoUrl, onSele
               rel="noopener noreferrer"
               className="min-h-[36px] inline-flex items-center gap-1 rounded-full bg-[#1F3FB0] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#183391] transition-colors active:scale-[0.97] whitespace-nowrap shrink-0"
             >
-              <span>Directions</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>地點</span>
+              <MapPin className="w-3.5 h-3.5" />
             </a>
             </div>
           </div>

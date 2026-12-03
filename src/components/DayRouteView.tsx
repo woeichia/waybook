@@ -1,11 +1,12 @@
+import { routeDisplay, subscribeLiveRoutes, liveRouteRevision } from '../utils/liveRouteDisplay552';
 import { routeMinutes, routeInstructions, routeModes, travelSummary } from '../utils/branchRoutes';
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { DayRouteRail } from './DayRouteStroke';
 import { TransportDisclosure } from './TransportDisclosure';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowUpRight, MapPin, Navigation } from 'lucide-react';
+import { MapPin, Navigation } from 'lucide-react';
 import type { ItineraryDay } from '../types/itinerary';
-import { buildFullDayMapsUrl, buildStopMapsUrl, pendingRouteMapsUrl } from '../utils/itinerary';
+import { buildFullDayMapsUrl, buildStopMapsUrl } from '../utils/itinerary';
 import { CategoryBadge } from './CategoryBadge';
 
 interface DayRouteViewProps {
@@ -13,6 +14,7 @@ interface DayRouteViewProps {
 }
 
 export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
+  useSyncExternalStore(subscribeLiveRoutes,liveRouteRevision,liveRouteRevision);
   const fullDayMapsUrl = buildFullDayMapsUrl(day.stops);
   const reducedMotion = useReducedMotion();
 
@@ -46,10 +48,10 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
           {day.stops.map((stop, idx) => {
             const isLast = idx === day.stops.length - 1;
             const next=day.stops[idx+1];
-            const duration=next?routeMinutes(day,stop,next):undefined;
-            const notes=next?routeInstructions(day,stop,next):'';
-            const modeKeys=next?routeModes(day,stop,next):[];
-            const liveLink=next?pendingRouteMapsUrl(day,stop,next):undefined;
+            const info=next?routeDisplay(day,stop,next):undefined;
+            const duration=info?.foodScoped?info.saved?.durationMinutes??undefined:next?routeMinutes(day,stop,next):undefined;
+            const notes=info?.foodScoped?info.saved?.notes??'':next?routeInstructions(day,stop,next):'';
+            const modeKeys=info?.foodScoped?info.modeKeys:next?routeModes(day,stop,next):[];
             return (
               <li key={stop.id} className="relative flex gap-3.5">
                 <div className="flex flex-col items-center">
@@ -87,12 +89,11 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
                       aria-label={`Open ${stop.title} in Google Maps`}
                       className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full bg-[#EDEBE6] text-[#1F3FB0] ring-1 ring-black/[0.06] hover:bg-[#1F3FB0] hover:text-white transition-colors shrink-0"
                     >
-                      <ArrowUpRight className="w-4 h-4" />
+                      <MapPin className="w-4 h-4" />
                     </a>
                   </div>
 
-                  {!isLast&&(notes||modeKeys.length>0||duration!=null)&&<TransportDisclosure key={JSON.stringify([stop.id,next?.id])} text={notes} modeKeys={modeKeys} enabled duration={duration}/>}
-                  {liveLink&&<a className="inline-flex gap-1 items-center mt-1 text-xs text-[#1F3FB0] underline" href={liveLink} target="_blank" rel="noopener noreferrer">Google Maps 即時路線 <ArrowUpRight className="w-3 h-3"/></a>}
+                  {!isLast&&(notes||modeKeys.length>0||duration!=null||info?.link||info?.live)&&<TransportDisclosure key={JSON.stringify([stop.id,next?.id])} text={notes} modeKeys={info?.modeKeys.length?info.modeKeys:modeKeys} enabled duration={duration} links={info?.link?[info.link]:[]} live={info?.live}/> }
                 </motion.div>
               </li>
             );

@@ -1,3 +1,11 @@
+# V5.1.5.2 — Navigation and route display correction
+
+- Distinguish location-only map pins from compact origin-to-destination directions icons on Timeline, Day Route, restaurant cards, and route editors. Links use precise saved Place IDs where available; no new Maps API requests are made by links.
+- Show user-initiated, successful Maps route results on the matching itinerary connection/restaurant, including after closing and saving the editor. Display only in memory on the requesting device (10-minute expiry, cleared on logout/reload); never include in itinerary data, backups, publishing, or automatic scheduling. No reuse of previews to skip API calls.
+- Keep pending/verified route fields and manually authored instructions separate. Route notes/durations that are independently verified continue to be saved using the existing editable fields.
+- Retain optional group geometry, shared mode displays, branch selection, restaurant options, fixed reservations, authentication, photos, and publishing architecture.
+- Update the AI guide version, with no schema changes.
+
 # V5.1.5.1 — Restaurant save correction
 
 - Confirm Maps display name, preserve same-place routes, separate lookup draft from saved location, propagate actual save result.
