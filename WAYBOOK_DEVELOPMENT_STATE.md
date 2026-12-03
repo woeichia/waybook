@@ -1,3 +1,7 @@
+# V5.1.5 production correction
+
+Baseline: V5.1.4. Frontend only. Pending TravelRoute duration is null, legacy omissions normalize to null. Restaurant-specific route records retain independent modes and notes. Maps results are preview-only. Existing administrator, publish, and recovery mechanisms retained. Real-world V2/V3 JSON not supplied; test with actual file before publishing. No live deployment performed.
+
 # Waybook V5.1 production integration candidate — 2026-12-02
 
 Authoritative frontend baseline: `waybook(2).rar` plus V5.0.4, V5.0.5, V5.0.5.1, V5.0.5.2, V5.0.5.3 installers in order. Authoritative production dispatcher: user-provided `lastestcode.gs`. Latest beta AI/Maps backend: V5.0.5.2 ZIP. The patch changes only the manifest-listed frontend files and documentation; complete backend scripts are supplied separately. Local preview remains intact. Existing GitHub Actions Pages workflow unchanged.

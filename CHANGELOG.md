@@ -1,3 +1,10 @@
+# V5.1.5 — Restaurant editor and pending-route compatibility
+
+- Individual restaurant form editor, selection/clear and delete; Maps location search and per-option route previews.
+- Nullable route duration; missing durations normalize to null, and known modes/notes remain intact.
+- Adjacency checks, fixed-reservation import protection, updated AI planning guide.
+- Live Maps previews remain temporary; manually verified minutes and instructions may be saved.
+
 # Changelog
 
 ## V5.1.0 — production integration candidate

@@ -1,3 +1,4 @@
+import {startTime} from './durationSchedule';
 import { parseFoodOptions } from './foodOptions';
 import { parseBranchData } from './branchRoutes';
 import { edges } from './branchRoutes';
@@ -13,7 +14,7 @@ export function buildStopMapsUrl(mapQuery: string, placeId?: string): string {
 
 export function pendingRouteMapsUrl(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop):string|undefined {
   const mode=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
-  if(!mode||day.travelRoutes?.some(r=>r.fromEventId===a.id&&r.toEventId===b.id))return undefined;
+  if(!mode||day.travelRoutes?.some(r=>r.fromEventId===a.id&&r.toEventId===b.id&&r.durationMinutes!=null))return undefined;
   if(day.optionalGroups?.some(g=>(g.eventIds.includes(a.id)||g.eventIds.includes(b.id))&&(!g.selectedEventId||g.eventIds.includes(a.id)&&g.selectedEventId!==a.id||g.eventIds.includes(b.id)&&g.selectedEventId!==b.id)))return undefined;
   const resolve=(s:ItineraryStop)=>{if(!s.foodOptions?.length)return s;return s.foodOptions.find(o=>o.id===s.selectedFoodOptionId);};
   const start=resolve(a),end=resolve(b);if(!start||!end||!start.mapQuery||!end.mapQuery)return undefined;
@@ -126,6 +127,7 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
       };
     });
 
+    for (const s of stops) if(s.schedule?.fixedStart && startTime(s.time)===null && startTime(s.schedule.originalPlannedTime??'')!==null) s.time=s.schedule.originalPlannedTime!;
     for (let j=0;j<stops.length;j++) {
       const rawStop=d.stops[j] as Record<string,unknown>|null;
       if(rawStop?.foodOptions===undefined && rawStop?.selectedFoodOptionId==null)continue;
@@ -134,7 +136,7 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
         const selected=rawStop?.selectedFoodOptionId;
         if(selected!=null && (typeof selected!=='string'||!options.some(o=>o.id===selected)))throw Error('已選餐廳 ID 不正確');
         stops[j]={...stops[j],foodOptions:options,selectedFoodOptionId:typeof selected==='string'?selected:null};
-      }catch(e){return {ok:false,error:`Day ${i+1}: ${e instanceof Error?e.message:String(e)}`};}
+      }catch(e){return {ok:false,error:`Day ${i+1} (${String(d.date??'')}): ${stops[j].title} (${stops[j].id}) · ${e instanceof Error?e.message:String(e)}`};}
     }
     normalizedDays.push({
       dayNumber: typeof d.dayNumber === 'number' && Number.isFinite(d.dayNumber) ? d.dayNumber : i + 1,
@@ -144,6 +146,10 @@ export function validateItineraryData(raw: unknown): { ok: true; data: Itinerary
     });
     const branchError = parseBranchData(normalizedDays[normalizedDays.length-1], d);
     if (branchError) return {ok:false,error:`Day ${i+1}: ${branchError}`};
+    const validFoodEdges=new Set(edges(normalizedDays[normalizedDays.length-1]).map(e=>JSON.stringify([e.fromEventId,e.toEventId])));
+    const foodErrors:string[]=[];
+    for(const s of stops) for(const o of s.foodOptions??[]) for(const r of o.routes) if((r.fromEventId!==s.id&&r.toEventId!==s.id)||!validFoodEdges.has(JSON.stringify([r.fromEventId,r.toEventId]))) foodErrors.push(`${s.title} (${s.id}) · ${o.name} (${o.id})：非相鄰餐廳路段 ${r.fromEventId} → ${r.toEventId}`);
+    if(foodErrors.length)return {ok:false,error:`Day ${i+1} (${String(d.date??'')})：${foodErrors.join('；')}`};
     const departureStops=stops.filter(s=>s.schedule?.departure);
     if(departureStops.length&&(departureStops.length!==1||departureStops[0]!==stops[0]||stops[0].schedule?.durationMinutes!==0||!stops[0].schedule?.fixedStart||!/^([01]\d|2[0-3]):[0-5]\d$/.test(stops[0].time)||stops[0].foodOptions?.length||normalizedDays[normalizedDays.length-1].optionalGroups?.some(g=>g.eventIds.includes(stops[0].id))))return {ok:false,error:`Day ${i+1}: 出發站必須是首個一般活動，時間有效且停留為零`};
     // Only known, adjacent edge intentions are persisted; no cached Google response.

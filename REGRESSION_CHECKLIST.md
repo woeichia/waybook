@@ -1,3 +1,9 @@
+# V5.1.5 regression checklist
+
+Automated source-level checks: pending and omitted durations, invalid routes, fixed anchor, independent restaurant edits, selection and clear, export round trip, temporary Maps preview stripping and archived itinerary validation. Run `node test_515.cjs PATH_TO_REPO` with TypeScript available.
+
+Live acceptance: build; import original AI JSON (if valid); edit each restaurant; search location, open exact map, choose transport, preview route, save independently verified minutes; verify other restaurants and photos remain intact; select and clear restaurant; verify fixed reservations and export/import. Live browser/Maps calls not verified here.
+
 # V5.1 production release gate
 
 ## Before deployment

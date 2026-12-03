@@ -1,6 +1,6 @@
 import type {TravelRoute,ItineraryStop,ItineraryDay,FoodOption} from '../types/itinerary';
 import {edges,modes} from './branchRoutes';
-import {plannedTime} from './durationSchedule';
+import {plannedTime, startTime, stay, formatTime} from './durationSchedule';
 export type Place={id:string;displayName:{text:string};formattedAddress:string;location:{latitude:number;longitude:number}};
 export type Mode='walking'|'mrt'|'car'|'taxi'|'charter';
 import {mapsRequest as request} from './mapsCloudTest';
@@ -9,7 +9,7 @@ function point(s:ItineraryStop,place?:Place){return place?{placeId:place.id}:s.l
 export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,date:string,place?:Place,targetId?:string,mrtOnly=false):Promise<TravelRoute>{
  const travelMode=mode==='walking'?'WALK':mode==='mrt'?'TRANSIT':'DRIVE';
  const getEnd=(t:string)=>t.match(/(?:[-–—~～至]\s*)(\d{1,2}:\d{2})\s*$/)?.[1];
- const confirmedEnd=getEnd(a.time);const end=confirmedEnd??getEnd(plannedTime(a));const estimatedDeparture=travelMode==='TRANSIT'&&!confirmedEnd&&!!end;
+ const departureStart=startTime(a.time);const confirmedEnd=getEnd(a.time)??(a.schedule?.departure&&departureStart!==null?formatTime(departureStart):undefined);const end=confirmedEnd??getEnd(plannedTime(a));const estimatedDeparture=travelMode==='TRANSIT'&&!confirmedEnd&&!!end;
  const departureTime=end?new Date(`${date}T${end.padStart(5,'0')}:00+08:00`).toISOString():undefined;
  if(travelMode==='TRANSIT'&&!departureTime)throw Error('大眾交通出發時間待確認；請先完成排程或手動補充路線');
  const res=await request('route',{origin:point(a,a.id===targetId?place:undefined),destination:point(b,b.id===targetId?place:undefined),mode:travelMode,departureTime,...(mrtOnly?{mrtOnly:true}:{})});
@@ -23,5 +23,5 @@ export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,dat
  return {fromEventId:a.id,toEventId:b.id,durationMinutes:Math.ceil(duration/60),transportModes:list,transportMode:list.length>1?'mixed':list[0],notes:(notes.join('；')||list.map(m=>modes[m]).join(' ＋ '))+(estimatedDeparture?'（依原定出發時間估算，待確認）':'')};
 }
 export async function affectedRoutes(day:ItineraryDay,stop:ItineraryStop,place:Place,inMode:Mode,outMode:Mode){const result:TravelRoute[]=[];for(const e of edges(day).filter(e=>e.fromEventId===stop.id||e.toEventId===stop.id)){const a=day.stops.find(s=>s.id===e.fromEventId)!,b=day.stops.find(s=>s.id===e.toEventId)!;if((a.id!==stop.id&&a.foodOptions?.length)||(b.id!==stop.id&&b.foodOptions?.length))throw Error('相鄰餐廳選項需先確定地點');result.push(await calculateLeg(a,b,b.id===stop.id?inMode:outMode,day.date,place,stop.id));}return result;}
-export function applyLocation(day:ItineraryDay,stop:ItineraryStop,place:Place,routes:TravelRoute[]):ItineraryDay{const ids=new Set(routes.map(r=>JSON.stringify([r.fromEventId,r.toEventId])));return {...day,stops:day.stops.map(s=>{let n=s.id===stop.id?{...s,locationName:place.displayName.text,mapQuery:place.formattedAddress,localPlaceId:place.id,localQuery:stop.localQuery||stop.mapQuery||stop.title}:s;const out=routes.filter(r=>r.fromEventId===s.id),inc=routes.filter(r=>r.toEventId===s.id);if(out.length)n={...n,transitToNext:out.length===1?out[0].notes??'':''};if(inc.length)n={...n,schedule:{...n.schedule,travelFromPreviousMinutes:inc.length===1?inc[0].durationMinutes:undefined}};return n;}),travelRoutes:[...(day.travelRoutes??[]).filter(r=>!ids.has(JSON.stringify([r.fromEventId,r.toEventId]))),...routes]};}
+export function applyLocation(day:ItineraryDay,stop:ItineraryStop,place:Place,routes:TravelRoute[]):ItineraryDay{const ids=new Set(routes.map(r=>JSON.stringify([r.fromEventId,r.toEventId])));return {...day,stops:day.stops.map(s=>{let n=s.id===stop.id?{...s,locationName:place.displayName.text,mapQuery:place.formattedAddress,localPlaceId:place.id,localQuery:stop.localQuery||stop.mapQuery||stop.title}:s;const out=routes.filter(r=>r.fromEventId===s.id),inc=routes.filter(r=>r.toEventId===s.id);if(out.length)n={...n,transitToNext:out.length===1?out[0].notes??'':''};if(inc.length)n={...n,schedule:{...n.schedule,travelFromPreviousMinutes:inc.length===1?inc[0].durationMinutes??undefined:undefined}};return n;}),travelRoutes:[...(day.travelRoutes??[]).filter(r=>!ids.has(JSON.stringify([r.fromEventId,r.toEventId]))),...routes]};}
 export function makeOption(place:Place,routes:TravelRoute[]):FoodOption{return {id:crypto.randomUUID(),name:place.displayName.text,branch:place.formattedAddress,mapQuery:place.formattedAddress,localPlaceId:place.id,routes};}

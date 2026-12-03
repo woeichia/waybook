@@ -1,3 +1,4 @@
+import {saveFoodOptions515} from './foodOptions';
 import type {ItineraryDay,ItineraryStop,FoodOption,TravelRoute} from '../types/itinerary';
 import {cleanDay,edges,slots} from './branchRoutes';
 import {scheduleDay,stay} from './durationSchedule';
@@ -37,7 +38,7 @@ export function transferManualDay(source:ItineraryDay,target:ItineraryDay,id:str
  if(groupSignature(sourceAfter)!==groupSignature(source)||groupSignature(targetAfter)!==groupSignature(target))throw Error('備選組合必須保留完整');
  return {source:sourceAfter,target:targetAfter};
 }
-export function scheduleManualDay(day:ItineraryDay){const result=scheduleDay(day);return {...result,day:{...result.day,stops:result.day.stops.map(s=>{const original=day.stops.find(x=>x.id===s.id);return original?.schedule?.fixedStart?{...s,time:original.time}:s;})}};}
+export function scheduleManualDay(day:ItineraryDay){const result=scheduleDay(day);return {...result,day:{...result.day,stops:result.day.stops.map(s=>{const original=day.stops.find(x=>x.id===s.id);return original?.schedule?.fixedStart&&original.time!=='時間待定'&&original.time!=='TBD'?{...s,time:original.time}:s;})}};}
 export function saveManualPlace(day:ItineraryDay,stopId:string,place:Place,query:string,incoming:Mode,outgoing:Mode):ItineraryDay{
  const stop=day.stops.find(s=>s.id===stopId);if(!stop||stop.foodOptions?.length||!query.trim()||!/^[-\w]{1,512}$/.test(place.id))throw Error('請確認地點；餐廳選項請在餐廳設定中編輯');
  const updated=invalidateManualEdges(day,{...day,stops:day.stops.map(s=>s.id===stopId?{...s,title:/^新(?:景點|備選景點)$/.test(s.title)?query.trim():s.title,mapQuery:query.trim(),locationName:s.locationName||query.trim(),localPlaceId:place.id,localQuery:query.trim()}:s)},[stopId]);
@@ -48,10 +49,10 @@ export function addManualFood(day:ItineraryDay,stopId:string,place:Place,name:st
  const stop=day.stops.find(s=>s.id===stopId);if(!stop||stop.category!=='Food'||!name.trim()||!query.trim()||!/^[-\w]{1,512}$/.test(place.id))throw Error('請輸入餐廳名稱並確認地點');
  if(stop.schedule?.fixedStart)throw Error('固定預約餐廳不可新增備選，請先核實預約');
  const opts=stop.foodOptions??[];if(opts.length>=12||opts.some(o=>o.id===id||o.localPlaceId===place.id||o.mapQuery===query.trim()))throw Error('餐廳已存在或已達 12 間上限');
- const option:FoodOption={id,name:name.trim().slice(0,150),mapQuery:query.trim().slice(0,300),localPlaceId:place.id,localQuery:query.trim().slice(0,300),routes:[]};
- const pending={...day.pendingRouteModes};for(const e of edges(day))if(e.fromEventId===stopId||e.toEventId===stopId)pending[pair(e)]=e.toEventId===stopId?incoming:outgoing;
+ const option:FoodOption={id,name:name.trim().slice(0,150),mapQuery:query.trim().slice(0,300),localPlaceId:place.id,localQuery:query.trim().slice(0,300),routes:edges(day).filter(e=>e.fromEventId===stopId||e.toEventId===stopId).map(e=>{const mode=e.toEventId===stopId?incoming:outgoing;return {...e,durationMinutes:null,transportMode:mode,transportModes:[mode],notes:''};})};
+ const pending={...day.pendingRouteModes};
  // Adding an alternative must not replace the active restaurant or existing routes.
- return {...day,pendingRouteModes:pending,stops:day.stops.map(s=>s.id===stopId?{...s,foodOptions:[...opts,option]}:s)};
+ return saveFoodOptions515(day,stopId,[...opts,option],stop.selectedFoodOptionId??null);
 }
 export function manualRouteEdit(day:ItineraryDay,from:string,to:string,route:TravelRoute|null):ItineraryDay{
  const k=JSON.stringify([from,to]);if(!edges(day).some(e=>pair(e)===k))throw Error('路線已變更');
@@ -64,5 +65,5 @@ export function manualRouteEdit(day:ItineraryDay,from:string,to:string,route:Tra
  if(meal&&route){if(!route.transportModes?.length){if(!route.transportMode||route.transportMode==='mixed')throw Error('請先選擇交通方式');route={...route,transportModes:[route.transportMode]};}}
  const routes=(day.travelRoutes??[]).filter(r=>pair(r)!==k);if(route)routes.push(route);
  const otherOut=edges(day).filter(e=>e.fromEventId===from).length>1,otherIn=edges(day).filter(e=>e.toEventId===to).length>1;
- return {...day,pendingRouteModes:pending,travelRoutes:routes,stops:day.stops.map(s=>({...s,...(s.id===from?{transitToNext:otherOut?'':route?.notes??''}:{}),...(s.id===to?{schedule:{...s.schedule,travelFromPreviousMinutes:otherIn?undefined:route?.durationMinutes}}:{}),...(meal?.id===s.id?{foodOptions:s.foodOptions?.map(o=>o.id===meal.selectedFoodOptionId?{...o,routes:[...o.routes.filter(r=>pair(r)!==k),...(route?[route]:[])]}:o)}:{})}))};
+ return {...day,pendingRouteModes:pending,travelRoutes:routes,stops:day.stops.map(s=>({...s,...(s.id===from?{transitToNext:otherOut?'':route?.notes??''}:{}),...(s.id===to?{schedule:{...s.schedule,travelFromPreviousMinutes:otherIn?undefined:route?.durationMinutes??undefined}}:{}),...(meal?.id===s.id?{foodOptions:s.foodOptions?.map(o=>o.id===meal.selectedFoodOptionId?{...o,routes:[...o.routes.filter(r=>pair(r)!==k),...(route?[route]:[])]}:o)}:{})}))};
 }

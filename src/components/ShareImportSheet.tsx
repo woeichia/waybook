@@ -1,3 +1,4 @@
+import {startTime} from '../utils/durationSchedule';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -124,6 +125,13 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
     const candidate = fullBackup ? object?.itinerary : parsed;
     const validated = validateItineraryData(candidate);
     if (!validated.ok) throw new Error(validated.error);
+    const previousFixed=currentTrip.days.flatMap(d=>d.stops.filter(s=>s.schedule?.fixedStart&&!s.schedule.departure).map(s=>({date:d.date,stop:s})));
+    for(const {date,stop} of previousFixed){
+      const incoming=validated.data.days.find(d=>d.date===date)?.stops.find(s=>s.id===stop.id);
+      const oldStart=startTime(stop.time)??startTime(stop.schedule?.originalPlannedTime??'');
+      const newStart=incoming?(startTime(incoming.time)??startTime(incoming.schedule?.originalPlannedTime??'')):null;
+      if(!incoming?.schedule?.fixedStart || (oldStart!==null&&newStart!==oldStart)) throw Error(`固定預約「${stop.title}」(${date}) 不可在匯入時移除或更改；請先在行程編輯器核實。`);
+    }
     const rawDays = (candidate as ItineraryData).days;
     const rawIds = rawDays.flatMap(d => d.stops.map(s => s.id));
     if (rawIds.some(id => typeof id !== 'string' || !id.trim())) throw new Error('每個活動都必須保留原本的 ID。');
