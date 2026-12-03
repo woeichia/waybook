@@ -11,7 +11,7 @@ import { retrySelectedFood, selectPreviewFood } from './utils/branchRouteRefresh
 import { productionCommit } from './utils/aiProductionCommit';
 import { scheduleDay } from './utils/durationSchedule';
 import type { ItineraryDay } from './types/itinerary';
-import { groupKey, type RoutePreview } from './utils/branchRoutes';
+import { groupKey, previewDay, type RoutePreview } from './utils/branchRoutes';
 import { BranchTimeline } from './components/BranchTimeline';
 import React, { useEffect, useState } from 'react';
 import { WifiOff, Pencil } from 'lucide-react';
@@ -100,7 +100,7 @@ export default function App() {
   const [routePreview, setRoutePreview] = useState<RoutePreview>({});
   const [journeyView, setJourneyView] = useState<'actual'|'plan'>('actual');
   const [planPreview, setPlanPreview] = useState<RoutePreview>({});
-  const [foodViewPreview,setFoodViewPreview]=useState<Record<string,{stopId:string;optionId:string}>>({});
+  const [foodViewPreview,setFoodViewPreview]=useState<Record<string,Record<string,string>>>({});
   // Personal view state only; any real itinerary edit/reload invalidates prior previews.
   useEffect(()=>{setFoodViewPreview({});},[itinerary]);
   const [viewMode, setViewMode] = useState<ItineraryViewMode>('timeline');
@@ -738,18 +738,19 @@ export default function App() {
   // A read-only projection of the saved plan: do not modify persisted confirmations.
   const baseDisplayDay = activeDay && journeyView==='plan' ? {...activeDay,optionalGroups:activeDay.optionalGroups?.map(g=>({...g,selectedEventId:null}))} : activeDay;
   const foodPreviewKey=JSON.stringify([journeyView,activeDay?.date]);
-  const foodChoice=foodViewPreview[foodPreviewKey];
-  const previewOption=baseDisplayDay?.stops.find(s=>s.id===foodChoice?.stopId)?.foodOptions?.find(o=>o.id===foodChoice?.optionId);
-  const displayDay=baseDisplayDay&&foodChoice&&previewOption?selectPreviewFood(baseDisplayDay,foodChoice.stopId,foodChoice.optionId):baseDisplayDay;
-  const clearFoodPreview=()=>setFoodViewPreview(old=>{const next={...old};delete next[foodPreviewKey];return next;});
+  const displayedPreview = journeyView==='plan'?planPreview:routePreview;
+  const foodChoices=foodViewPreview[foodPreviewKey]??{};
+  const previewOptions=Object.entries(foodChoices).flatMap(([stopId,optionId])=>{const option=baseDisplayDay?.stops.find(s=>s.id===stopId)?.foodOptions?.find(o=>o.id===optionId);return option?[{stopId,option}]:[];});
+  const displayDay=baseDisplayDay?previewOptions.reduce((d,p)=>selectPreviewFood(d,p.stopId,p.option.id),baseDisplayDay):baseDisplayDay;
+  const effectiveDisplayDay=displayDay?previewDay(displayDay,displayedPreview):undefined;
+  const clearFoodPreview=(stopId?:string)=>setFoodViewPreview(old=>{const next={...old};if(stopId){const day={...next[foodPreviewKey]};delete day[stopId];next[foodPreviewKey]=day;}else delete next[foodPreviewKey];return next;});
   const showFoodPreview=(id:string|null)=>{
     if(!selectedStop)return;
-    if(id===null){clearFoodPreview();return;}
+    if(id===null){clearFoodPreview(selectedStop.id);return;}
     if(!activeDay?.stops.some(s=>s.id===selectedStop.id&&s.foodOptions?.some(o=>o.id===id)))return;
-    setFoodViewPreview(old=>({...old,[foodPreviewKey]:{stopId:selectedStop.id,optionId:id}}));
+    setFoodViewPreview(old=>({...old,[foodPreviewKey]:{...old[foodPreviewKey],[selectedStop.id]:id}}));
     setViewMode('route');
   };
-  const displayedPreview = journeyView==='plan'?planPreview:routePreview;
   const previewChoice = (ids:[string,string],id:string|null) => {
     if(!displayDay || (id!==null&&!ids.includes(id)) || displayDay.optionalGroups?.find(g=>g.eventIds[0]===ids[0])?.selectedEventId) return;
     const key=groupKey(displayDay,ids);
@@ -839,7 +840,7 @@ export default function App() {
               </button>
             </div>}
             {isAdmin && isEditOpen && canUseAi&&activeDay&&<DepartureSettings513 key={JSON.stringify(activeDay)} day={activeDay} onApply={(d,enabled)=>{try{applyManualDay(activeDay,d,true);setAiAutoByDate(old=>({...old,[d.date]:enabled}));}catch(e){window.alert(String(e));}}}/>}
-            {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]||!!activeDay.stops[0]?.schedule?.departure} disabled={!!activeDay.stops[0]?.schedule?.departure} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{(aiAutoByDate[activeDay.date]||activeDay.stops[0]?.schedule?.departure)&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{(Object.keys(activeDay.pendingRouteModes??{}).length>0||activeDay.travelRoutes?.some(r=>r.durationMinutes==null)||activeDay.stops.some(s=>s.foodOptions?.some(o=>o.routes.some(r=>r.durationMinutes==null))))&&<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay}/>}</div>}
+            {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]||!!activeDay.stops[0]?.schedule?.departure} disabled={!!activeDay.stops[0]?.schedule?.departure} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{(aiAutoByDate[activeDay.date]||activeDay.stops[0]?.schedule?.departure)&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay} currentDay={effectiveDisplayDay}/>}</div>}
             {isAdmin && isEditOpen && <div className="rounded-xl bg-white p-3 text-xs space-y-2" data-history-revision={historyTick512}><div className="font-semibold">行程復原 · {unpublishedEditsRef.current?'尚未發佈':'已發佈'}</div><div className="flex flex-wrap gap-2"><button type="button" className="underline disabled:opacity-40" disabled={!past512.current.length||cloudBusy} onClick={()=>useHistory512('undo')}>↶ 復原</button><button type="button" className="underline disabled:opacity-40" disabled={!future512.current.length||cloudBusy} onClick={()=>useHistory512('redo')}>↷ 重做</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('recover')}>恢復原有交通</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('restore')}>還原至上次發佈版本</button></div><p>僅復原行程，不刪除照片或回憶。請核實交通後再發佈。</p></div>}
             {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data=>updateManualTrip(data)}
                renderLocalTiming={(stop,day,update)=><TimingLocalEditor key={stop.id} stop={stop} day={day} active={!!aiAutoByDate[day.date]||!!day.stops[0]?.schedule?.departure} onChange={update}/>}
@@ -847,7 +848,7 @@ export default function App() {
                photoEventIds={[...new Set([...Object.keys(cloudPhotoIds).filter(id => cloudPhotoIds[id]?.length), ...Object.keys(photoGalleries).filter(id => photoGalleries[id]?.length), ...Object.keys(cloudMemoryRefs).filter(id=>cloudMemoryRefs[id]?.length), ...Object.keys(memoryGalleries).filter(id=>memoryGalleries[id]?.length)])]}
                onPhoto={async (id, photo) => { try { await handleSaveGallery(id, [photo, ...(photoGalleries[id] ?? []).slice(1)]); return true; } catch { return false; } }} onClose={() => setIsEditOpen(false)} />}
             {(journeyView==='plan'||itinerary.days.some(day=>day.optionalGroups?.some(g=>g.selectedEventId)))&&<div className="mt-3 mb-2 flex justify-end"><label className="sr-only" htmlFor="journey-view">行程顯示模式</label><select id="journey-view" value={journeyView} onChange={e=>{setJourneyView(e.target.value==='plan'?'plan':'actual');setPlanPreview({});}} className="rounded-full bg-[#F4F2ED] ring-1 ring-black/10 px-3 py-2 text-xs text-[#5E5A52]"><option value="actual">實際旅程</option><option value="plan">原始行程</option></select></div>}
-            {previewOption&&<div className="mb-2 flex items-center gap-2 rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0]" role="status"><span className="min-w-0 flex-1">餐廳預覽 · {previewOption.name}（未確認）</span><button type="button" className="shrink-0 min-h-9 underline" onClick={clearFoodPreview}>取消預覽</button></div>}
+            {previewOptions.length>0&&<div className="mb-2 flex items-center gap-2 rounded-xl bg-[#E8ECFA] px-3 py-2 text-xs text-[#1F3FB0]" role="status"><span className="min-w-0 flex-1">餐廳預覽 · {previewOptions.map(p=>p.option.name).join("、")}（未確認）</span><button type="button" className="shrink-0 min-h-9 underline" onClick={()=>clearFoodPreview()}>取消預覽</button></div>}
             <ViewToggle mode={viewMode} onChange={setViewMode} />
 
             <div className="mt-5" style={{perspective:'1100px',touchAction:'pan-y pinch-zoom'}}
@@ -907,9 +908,9 @@ export default function App() {
         <StopDetailSheet
           production
           localFoodAdder={canUseAi&&journeyView==='actual'&&selectedStop?.category==='Food'&&!selectedStop.schedule?.fixedStart?(()=>{const d=itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop.id));const st=d?.stops.find(s=>s.id===selectedStop.id);return d&&st?<details key={st.id} className="mt-3 rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-sm font-semibold text-[#1F3FB0]">＋ 新增餐廳</summary><MapsLocalPanel key={JSON.stringify([st.id,d.stops,d.travelRoutes])} production food day={d} stop={st} onSaveProduction={(p,q,n,i,o)=>applyManualDay(d,addManualFood(d,st.id,p,n,q,i,o,crypto.randomUUID()))}/></details>:null;})():undefined}
-          foodDay={itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
+          foodDay={effectiveDisplayDay?.stops.some(s=>s.id===selectedStop?.id)?effectiveDisplayDay:itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
           foodPreview={canUseAi&&journeyView==='actual'&&!!selectedStop}
-          foodPreviewId={foodChoice&&foodChoice.stopId===selectedStop?.id&&previewOption?foodChoice.optionId:null}
+          foodPreviewId={selectedStop?foodChoices[selectedStop.id]??null:null}
           onPreviewFood={selectedStop?.foodOptions?.length?showFoodPreview:undefined}
           onSelectFood={isAdmin&&journeyView==='actual' ? async (optionId)=>{
             if(!selectedStop||!checkAdminEdit()||aiFoodBusyRef.current)return;

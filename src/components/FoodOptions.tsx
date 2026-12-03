@@ -2,14 +2,14 @@ import React,{useState,useSyncExternalStore} from 'react';
 import {Utensils,MapPin,Check,ChevronDown,TrainFront,Bus,Car,Footprints,Plane,Ship,Route} from 'lucide-react';
 import type {ItineraryDay,ItineraryStop,FoodOption} from '../types/itinerary';
 import {buildStopMapsUrl} from '../utils/itinerary';
-import {modes} from '../utils/branchRoutes';
+import {modes,inactive} from '../utils/branchRoutes';
 import {foodRoutes} from '../utils/foodOptions';
 import {routeDisplay,subscribeLiveRoutes,liveRouteRevision} from '../utils/liveRouteDisplay552';
 import {RouteLink552} from './RouteLink552';
 const icons:Record<string,typeof Route>={mrt:TrainFront,train:TrainFront,hsr:TrainFront,bus:Bus,charter:Bus,car:Car,taxi:Car,walking:Footprints,flight:Plane,ferry:Ship,mixed:Route};
 function FoodLegs({day,stop,option,incoming,allowPending}:{day?:ItineraryDay;stop:ItineraryStop;option:FoodOption;incoming:boolean;allowPending:boolean}){
  const {needed}=day?foodRoutes(day,stop.id,option):{needed:option.routes};
- const legs=needed.filter(r=>incoming?r.toEventId===stop.id:r.fromEventId===stop.id);
+ const legs=needed.filter(r=>(incoming?r.toEventId===stop.id:r.fromEventId===stop.id)&&(!day||!inactive(day,incoming?r.fromEventId:r.toEventId))); 
  return <div className="min-w-0"><p className="text-[#97856E] mb-1">{incoming?'從上一站':'前往下一站'}</p>
  {legs.length?legs.map(e=>{
   const a=day?.stops.find(s=>s.id===e.fromEventId),b=day?.stops.find(s=>s.id===e.toEventId);
@@ -17,7 +17,7 @@ function FoodLegs({day,stop,option,incoming,allowPending}:{day?:ItineraryDay;sto
   const r=option.routes.find(r=>r.fromEventId===e.fromEventId&&r.toEventId===e.toEventId);
   const live=info?.live;const minutes=live?.route.durationMinutes??r?.durationMinutes;
   const modeKeys=live?.route.transportModes?.length?live.route.transportModes:info?.modeKeys.length?info.modeKeys:r?.transportModes??(r?.transportMode?[r.transportMode]:[]);
-  return <div className="mb-1" key={JSON.stringify([e.fromEventId,e.toEventId])}>
+  return <div className={legs.length>1?"mb-2 rounded-lg border border-[#D9D1C3] p-2":"mb-1"} key={JSON.stringify([e.fromEventId,e.toEventId])}>
    {legs.length>1&&<p className="font-medium">{incoming?a?.title:b?.title}</p>}
    <div className="flex items-center flex-wrap gap-x-1">{modeKeys.map((m,i)=>{const Icon=icons[m]??Route;return <Icon key={i} aria-label={modes[m]??m} className="w-3.5 h-3.5 shrink-0"/>;})}{info?.link&&<RouteLink552 link={info.link}/>}</div>
    <p className={minutes==null?'text-xs':'text-sm font-semibold text-[#1F3FB0]'}>{minutes==null?'交通時間待確認':`約 ${minutes} 分鐘`}</p>

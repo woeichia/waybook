@@ -69,3 +69,10 @@ Conversation memory and recovery.
 - Upgrade planning metadata from 4.6.2 to 5.1.4 using actual V5.1.3 itinerary types and validators.
 - Add AI 智慧完整匯出: existing full-backup envelope plus current feature guide. Ordinary full backup and import validation unchanged.
 - Include unused features, schema, examples, route rules and media-preservation instructions. No backend changes.
+
+## V5.1.5.4 — Route summary and branch preview refinement
+- Highlight live route duration in Day Route; compact instructions retain actual transit facts and entrance/exit references.
+- Walking links use valid location fallback and explicit legacy walking preference.
+- Separate alternative restaurant legs with borders and filter using effective optional selections.
+- Allow independent restaurant previews across multiple nonadjacent meals; current-path or all-pending route search.
+- No backend, persistence or schema changes. Adjacent Food-option groups remain unsupported.

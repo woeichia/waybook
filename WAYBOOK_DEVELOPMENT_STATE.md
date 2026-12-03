@@ -47,3 +47,6 @@ V5.1.2: session-only itinerary history, ordinary route recovery from snapshots. 
 
 ## V5.1.4
 Export specification lives in src/utils/aiExport514.ts. Update it whenever persisted schema or feature rules change. AI full export uses existing waybook-full-backup-v1 plus top-level waybookPlanningGuide. Parser ignores metadata. Existing full backup and sharing are unchanged. Backend remains V5.1.3.
+
+## V5.1.5.4
+Frontend stability patch on V5.1.5.3. Reuses existing branch topology and restaurant projection, adds per-stop preview map and scoped pending route retry. Live estimates remain device-local and expire after ten minutes. No new schema or Apps Script changes. Consecutive restaurant-choice groups are deferred. Full Bun build and live device acceptance remain outstanding.

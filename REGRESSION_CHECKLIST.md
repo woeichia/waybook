@@ -78,3 +78,11 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - AI full export retains itinerary, gallery and memory references; original full backup remains unchanged.
 - Import AI full export through ordinary full-import preview; confirm only after inspection.
 - Examples stay outside actual itinerary. No secrets or executable logic exported.
+
+## V5.1.5.4 acceptance
+- [ ] Day Route shows blue duration above mode icons and brief instructions; Timeline omits duration.
+- [ ] Walking links open correct endpoints with walking mode; unresolved locations remain blocked.
+- [ ] Optional → Food, Food → Optional and Optional → Optional: preview/cancel filters branches without changing stored routes.
+- [ ] Preview two separated meals independently; switching views preserves previews.
+- [ ] Calculate current preview vs all pending routes; no changes to published itinerary.
+- [ ] Verify actual mobile layout, fixed reservations, photos and export/import.

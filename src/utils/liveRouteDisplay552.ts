@@ -32,7 +32,7 @@ const validId = (id?: string) => id && /^[\w-]{1,512}$/.test(id) ? id : undefine
 const usableQuery = (s: string) => !!s.trim() && !/^(?:新景點|新備選景點|新餐廳|餐廳選擇|時間待定|TBD|台灣|臺灣|Taiwan)$/i.test(s.trim());
 function stopPoint(s: ItineraryStop, override?: string): Point | undefined {
  const placeId=validId(override ?? s.localPlaceId);
- const query=(s.mapQuery || s.locationName || (placeId?s.title:'')).trim();
+ const query=([s.mapQuery,s.locationName].find(q=>q&&usableQuery(q)) || (placeId?s.title:'')).trim();
  if (!usableQuery(query) && !placeId) return undefined;
  return {id:s.id,title:s.title,query:usableQuery(query)?query:s.title || placeId!,placeId};
 }
@@ -88,7 +88,7 @@ export function routeDisplay(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop,op
  // Each restaurant option owns its own routes. Adjacent food-option groups remain unsupported.
  const saved=a.foodOptions?.length&&b.foodOptions?.length?undefined:oa?oa.routes.find(r=>r.fromEventId===a.id&&r.toEventId===b.id):ob?ob.routes.find(r=>r.fromEventId===a.id&&r.toEventId===b.id):a.foodOptions?.length||b.foodOptions?.length?undefined:day.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id);
  const pending=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
- const planned=saved?.transportModes?.length?saved.transportModes:saved?.transportMode?[saved.transportMode]:pending?[pending]:[];
+ const planned=saved?.transportModes?.length?saved.transportModes:saved?.transportMode?[saved.transportMode]:pending?[pending]:!foodScoped&&/^(?:步行|walking)(?:[。！.!\s]*)$/i.test(a.transitToNext?.trim()??'')?['walking']:[];
  const live=from&&to?currentPreview(day.date,from,to,planned):undefined;
  const modeKeys=planned.length?planned:live?.route.transportModes??(live?[live.mode]:[]);
  const href=from&&to?directionUrl(from,to,modeKeys):undefined;
@@ -98,6 +98,16 @@ export function routeDisplay(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop,op
 export function liveRouteText(preview:LiveRoutePreview,showDuration:boolean) {
  const r=preview.route;
  // Timeline hides explicit journey durations; the Day Route and restaurant detail do not.
- const text=showDuration?r.notes??'':withoutTravelDuration(r.notes??'');
+ const text=briefLiveRoute(r.notes??'');
  return {label:'Google Maps 即時預覽'+(showDuration&&r.durationMinutes!=null?` · 約 ${r.durationMinutes} 分鐘`:''),text};
+}
+
+/** Keep transit facts and explicit entrance/exit references, never synthesize directions. */
+export function briefLiveRoute(notes:string):string {
+ const parts=withoutTravelDuration(notes.replace(/（依原定出發時間估算，待確認）/g,'')).split(/[；;\n]/).map(s=>s.trim()).filter(Boolean);
+ const useful=parts.filter(s=>!/^步行(?:\s*[·・:]|$)/.test(s)||/(?:入口|出口|進站|出站)/.test(s)).map(s=>s.replace(/^步行\s*[·・:]\s*/,''));
+ const unique=[...new Set(useful)];
+ const transit=unique.filter(s=>/→|(?:搭乘|轉乘)|入口|出口/.test(s));
+ const result=(transit.length?transit:unique.filter(s=>!/^(?:向|往|沿|在|靠|繼續|直行|左轉|右轉)/.test(s)).slice(0,2)).join('；');
+ return result.length>240?result.slice(0,237)+'…':result;
 }

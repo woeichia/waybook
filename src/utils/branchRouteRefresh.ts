@@ -61,10 +61,10 @@ export async function retrySelectedFood(day:ItineraryDay,id:string,optionId:stri
 
 // Re-fetch only known missing legs after restoring a local draft. Reuse the existing
 // route engine, branch topology and selected-food rules; never guess a duration.
-export async function refreshPendingRoutes505(day:ItineraryDay){
+export async function refreshPendingRoutes505(day:ItineraryDay, currentOnly=false){
  let next=structuredClone(day);const failures:string[]=[];let attempts=0;
  const validModes:Mode[]=['walking','mrt','car','taxi','charter'];
- const pairs=edges(day);
+ const pairs=edges(day).filter(e=>!currentOnly||[e.fromEventId,e.toEventId].every(id=>{const g=day.optionalGroups?.find(g=>g.eventIds.includes(id));return !g||g.selectedEventId===id;}));
  for(const edge of pairs){
   const mode=next.pendingRouteModes?.[key(edge.fromEventId,edge.toEventId)];
   // Refresh time anchors for routes that follow earlier successful calculations.
@@ -73,13 +73,13 @@ export async function refreshPendingRoutes505(day:ItineraryDay){
   if(a.foodOptions?.length&&b.foodOptions?.length){failures.push(`${a.title} → ${b.title}：相鄰餐廳選項需手動處理`);continue;}
   const meal=a.foodOptions?.length?a:b.foodOptions?.length?b:undefined;
   if(meal){
-   for(const option of meal.foodOptions??[]){
+   for(const option of (meal.foodOptions??[]).filter(o=>!currentOnly||o.id===meal.selectedFoodOptionId)){
     const current=next.stops.find(s=>s.id===meal.id)?.foodOptions?.find(o=>o.id===option.id);if(current?.routes.some(r=>r.fromEventId===a.id&&r.toEventId===b.id&&r.durationMinutes!=null))continue;const optionMode=optionRouteMode(current?.routes.find(r=>r.fromEventId===a.id&&r.toEventId===b.id),mode);if(!optionMode||!validModes.includes(optionMode))continue;
     if(attempts++>=24){failures.push('本次最多計算 24 段，請再按一次');return {day:next,failures};}
     try{const aa=a.id===meal.id?loc(a,option):a,bb=b.id===meal.id?loc(b,option):b;const r=await calculateLeg(aa,bb,optionMode,day.date);next={...next,stops:next.stops.map(s=>s.id===meal.id?{...s,foodOptions:s.foodOptions?.map(o=>o.id===option.id?{...o,routes:[...o.routes.filter(x=>x.fromEventId!==r.fromEventId||x.toEventId!==r.toEventId),r]}:o)}:s)};if(meal.selectedFoodOptionId===option.id){next={...next,travelRoutes:[...(next.travelRoutes??[]).filter(x=>x.fromEventId!==r.fromEventId||x.toEventId!==r.toEventId),r]};}}
     catch(e){failures.push(`${option.name} · ${a.title} → ${b.title}：${String(e)}`);}
    }
-  }else if(!next.travelRoutes?.some(r=>r.fromEventId===a.id&&r.toEventId===b.id&&r.durationMinutes!=null)){const ordinaryMode=optionRouteMode(next.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id),mode);if(!ordinaryMode||!validModes.includes(ordinaryMode))continue;
+  }else if(!next.travelRoutes?.some(r=>r.fromEventId===a.id&&r.toEventId===b.id&&r.durationMinutes!=null)){const ordinaryMode=optionRouteMode(next.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id),mode??(/^(?:步行|walking)(?:[。！.!\s]*)$/i.test(a.transitToNext?.trim()??'')?'walking':undefined));if(!ordinaryMode||!validModes.includes(ordinaryMode))continue;
    if(attempts++>=24){failures.push('本次最多計算 24 段，請再按一次');return {day:next,failures};}
    try{const r=await calculateLeg(a,b,ordinaryMode,day.date);next={...next,travelRoutes:[...(next.travelRoutes??[]).filter(x=>x.fromEventId!==r.fromEventId||x.toEventId!==r.toEventId),r]};}catch(e){failures.push(`${a.title} → ${b.title}：${String(e)}`);}
   }
