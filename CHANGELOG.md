@@ -83,3 +83,10 @@ Conversation memory and recovery.
 - Separate alternative restaurant legs with borders and filter using effective optional selections.
 - Allow independent restaurant previews across multiple nonadjacent meals; current-path or all-pending route search.
 - No backend, persistence or schema changes. Adjacent Food-option groups remain unsupported.
+
+
+## V5.1.5.6 — Routing operational correction
+- Confirming an ordinary event location starts incident-route previews for all neighboring restaurant and optional alternatives, without committing Maps results or altering unrelated saved routes.
+- Transit uses confirmed end, planned end, inferred start + stay, or a labelled representative 12:00 Taiwan departure. No exact arrival promise.
+- Actual returned transport modes are displayed; fixed reservations and existing 10-minute transient display remain unchanged.
+- Verify changed location after four restaurants, optional branches, unknown departure, mixed walking/bus/MRT, partial failure, and preservation of saved routes.

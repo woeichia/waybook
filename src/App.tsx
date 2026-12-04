@@ -9,7 +9,8 @@ import { PendingRouteReview511 } from './components/PendingRouteReview511';
 import { saveManualPlace,addManualFood,scheduleManualDay } from './utils/manualProduction511';
 import { selectFoodOption, foodWarnings } from './utils/foodOptions';
 import { AiLocalPanel } from './components/AiLocalPanel';
-import { retrySelectedFood, selectPreviewFood } from './utils/branchRouteRefresh';
+import { retrySelectedFood, selectPreviewFood, previewSavedLocation556 } from './utils/branchRouteRefresh';
+import type {Mode,Place} from './utils/mapsLocalPreview';
 import { productionCommit } from './utils/aiProductionCommit';
 import { scheduleDay } from './utils/durationSchedule';
 import type { ItineraryDay } from './types/itinerary';
@@ -750,6 +751,17 @@ export default function App() {
     if(!updateManualTrip({...latest,days:latest.days.map(d=>d.date===before.date?after:d)},skipAuto?before.date:undefined))throw Error('目前無法儲存，請稍後重試');
     setCloudStatus('已更新本機行程草稿；請核實待確認交通後發佈。');
   };
+  const saveAndPreviewLocation556=(day:ItineraryDay,stopId:string,p:Place,q:string,i:Mode,o:Mode)=>{
+    applyManualDay(day,saveManualPlace(day,stopId,p,q,i,o));
+    const saved=itineraryRef.current.days.find(d=>d.date===day.date);
+    if(!saved)return;
+    const isCurrent=()=>itineraryRef.current.days.find(d=>d.date===day.date)===saved&&checkAdminEdit();
+    setCloudStatus('已儲存地點及交通偏好；正在計算受影響路線…');
+    void previewSavedLocation556(saved,stopId,i,o,isCurrent).then(result=>{
+      if(!isCurrent()||result.cancelled)return;
+      setCloudStatus(`已更新草稿；即時交通 ${result.completed}/${result.total} 段${result.failures.length?' · '+result.failures.join('；'):''}。未發佈。`);
+    }).catch(e=>{if(isCurrent())setCloudStatus('已儲存地點；交通預覽失敗：'+String(e));});
+  };
   const applyAiDay=(before:ItineraryDay,after:ItineraryDay,enableAuto=true)=>{
     if(!canUseAi||cloudBusy||cloudRequestRef.current||!checkAdminEdit()||before.date!==after.date)return false;
     const latest=itineraryRef.current;
@@ -875,7 +887,7 @@ export default function App() {
             {isAdmin && isEditOpen && <div className="rounded-xl bg-white p-3 text-xs space-y-2" data-history-revision={historyTick512}><div className="font-semibold">行程復原 · {unpublishedEditsRef.current?'尚未發佈':'已發佈'}</div><div className="flex flex-wrap gap-2"><button type="button" className="underline disabled:opacity-40" disabled={!past512.current.length||cloudBusy} onClick={()=>useHistory512('undo')}>↶ 復原</button><button type="button" className="underline disabled:opacity-40" disabled={!future512.current.length||cloudBusy} onClick={()=>useHistory512('redo')}>↷ 重做</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('recover')}>恢復原有交通</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('restore')}>還原至上次發佈版本</button></div><p>僅復原行程，不刪除照片或回憶。請核實交通後再發佈。</p></div>}
             {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data=>updateManualTrip(data)}
                renderLocalTiming={(stop,day,update)=><TimingLocalEditor key={stop.id} stop={stop} day={day} active={!!aiAutoByDate[day.date]||!!day.stops[0]?.schedule?.departure} onChange={update}/>}
-               renderLocalMaps={canUseAi?(stop,day)=>!stop.foodOptions?.length?<details className="rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-xs font-semibold">Google Maps 地點與交通</summary><MapsLocalPanel key={JSON.stringify([stop.id,stop.mapQuery,day.stops,day.travelRoutes])} production day={day} stop={stop} onSaveProduction={(p,q,_n,i,o)=>applyManualDay(day,saveManualPlace(day,stop.id,p,q,i,o))}/></details>:null:undefined} onCopyEventPhotos={handleCopyEventPhotos} onEstimateRoutes={async stops => { if (!adminToken) throw new Error('請先以管理員身分登入'); return withMapsActivity('route',()=>cloudWrite<RoutePlanResponse>('routePlan', {stops}, adminToken)); }}
+               renderLocalMaps={canUseAi?(stop,day)=>!stop.foodOptions?.length?<details className="rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-xs font-semibold">Google Maps 地點與交通</summary><MapsLocalPanel key={JSON.stringify([stop.id,stop.mapQuery,day.stops,day.travelRoutes])} production day={day} stop={stop} onSaveProduction={(p,q,_n,i,o)=>saveAndPreviewLocation556(day,stop.id,p,q,i,o)}/></details>:null:undefined} onCopyEventPhotos={handleCopyEventPhotos} onEstimateRoutes={async stops => { if (!adminToken) throw new Error('請先以管理員身分登入'); return withMapsActivity('route',()=>cloudWrite<RoutePlanResponse>('routePlan', {stops}, adminToken)); }}
                photoEventIds={[...new Set([...Object.keys(cloudPhotoIds).filter(id => cloudPhotoIds[id]?.length), ...Object.keys(photoGalleries).filter(id => photoGalleries[id]?.length), ...Object.keys(cloudMemoryRefs).filter(id=>cloudMemoryRefs[id]?.length), ...Object.keys(memoryGalleries).filter(id=>memoryGalleries[id]?.length)])]}
                onPhoto={async (id, photo) => { try { await handleSaveGallery(id, [photo, ...(photoGalleries[id] ?? []).slice(1)]); return true; } catch { return false; } }} onClose={() => setIsEditOpen(false)} />}
             {(journeyView==='plan'||itinerary.days.some(day=>day.optionalGroups?.some(g=>g.selectedEventId)))&&<div className="mt-3 mb-2 flex justify-end"><label className="sr-only" htmlFor="journey-view">行程顯示模式</label><select id="journey-view" value={journeyView} onChange={e=>{setJourneyView(e.target.value==='plan'?'plan':'actual');setPlanPreview({});}} className="rounded-full bg-[#F4F2ED] ring-1 ring-black/10 px-3 py-2 text-xs text-[#5E5A52]"><option value="actual">實際旅程</option><option value="plan">原始行程</option></select></div>}

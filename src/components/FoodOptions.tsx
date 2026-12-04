@@ -21,7 +21,7 @@ function FoodLegs({day,stop,option,incoming,allowPending}:{day?:ItineraryDay;sto
    {legs.length>1&&<p className="font-medium">{incoming?a?.title:b?.title}</p>}
    <div className="flex items-center flex-wrap gap-x-1">{modeKeys.map((m,i)=>{const Icon=icons[m]??Route;return <Icon key={i} aria-label={modes[m]??m} className="w-3.5 h-3.5 shrink-0"/>;})}{info?.link&&<RouteLink552 link={info.link}/>}</div>
    <p className={minutes==null?'text-xs':'text-sm font-semibold text-[#1F3FB0]'}>{minutes==null?'交通時間待確認':`約 ${minutes} 分鐘`}</p>
-   {live&&<p className="text-[10px] text-[#776953]">即時估算 · 未儲存</p>}
+   {live&&<p className="text-[10px] text-[#776953]">即時估算 · 未儲存{live.route.notes?.includes('代表時段估算')?' · 12:00 代表時段':live.route.notes?.includes('依原定出發時間估算')?' · 出發時間待確認':''}</p>}
   </div>;
  }):<p>{allowPending?'待計算':'—'}</p>}</div>;
 }

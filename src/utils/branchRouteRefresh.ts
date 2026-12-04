@@ -1,5 +1,7 @@
 import type {ItineraryDay,ItineraryStop,TravelRoute,FoodOption} from '../types/itinerary';
 import {edges} from './branchRoutes';
+import {routeDisplay} from './liveRouteDisplay552';
+import {startMapsActivity} from './mapsActivity555';
 import {parseRange,stay,buffer,formatTime,scheduleDay} from './durationSchedule';
 import {calculateLeg,applyLocation,type Place,type Mode} from './mapsLocalPreview';
 const key=(a:string,b:string)=>JSON.stringify([a,b]);
@@ -123,4 +125,32 @@ export async function changeTransport5052(day:ItineraryDay,fromId:string,toId:st
  let route:TravelRoute;try{route=await calculateLeg(a,b,mode,day.date,undefined,undefined,mrtOnly);}catch(e){if(String(e).includes("大眾交通出發時間待確認"))throw departurePrerequisite5053(day,fromId);throw e;}
  const same=(r:TravelRoute)=>r.fromEventId===fromId&&r.toEventId===toId;
  return {...day,pendingRouteModes:{...day.pendingRouteModes,[key(fromId,toId)]:mode},travelRoutes:[...(day.travelRoutes??[]).filter(r=>!same(r)),route],stops:day.stops.map(s=>s.id===fromId?{...s,transitToNext:route.notes??''}:s.id===toId?{...s,schedule:{...s.schedule,travelFromPreviousMinutes:route.durationMinutes??undefined}}:s)};
+}
+
+/** After the location has been committed, calculate only its incident branch legs.
+ * Results remain in the existing transient Maps display store; never commit API content.
+ */
+export async function previewSavedLocation556(day:ItineraryDay,id:string,inMode:Mode,outMode:Mode,isCurrent:()=>boolean=()=>true){
+ const tasks:{a:ItineraryStop;b:ItineraryStop;option?:{stopId:string;value:FoodOption};mode:Mode}[]=[];
+ for(const {a,b} of incomingFirst(day,id)){
+  const mode=b.id===id?inMode:outMode;
+  const other=a.id===id?b:a;
+  if(other.foodOptions?.length){for(const o of other.foodOptions)tasks.push({a,b,option:{stopId:other.id,value:o},mode});}
+  else tasks.push({a,b,mode});
+ }
+ const job=startMapsActivity('route',tasks.length);const failures:string[]=[];let completed=0,attempted=0,cancelled=false;
+ try{for(const t of tasks){
+  if(!isCurrent()){cancelled=true;break;}
+  const {a,b,option,mode}=t;
+  const aa=option?.stopId===a.id?loc(a,option.value):a,bb=option?.stopId===b.id?loc(b,option.value):b;
+  try{
+   // A just-displayed successful preview needs no duplicate request after Save.
+   const info=routeDisplay(day,a,b,option);
+   if(info.live&&info.live.mode===mode){completed++;continue;}
+   if(attempted>=24){failures.push(`${aa.title} → ${bb.title}：本次查詢上限，請使用待確認交通重試`);continue;}
+   attempted++;await calculateLeg(aa,bb,mode,day.date);completed++;
+  }catch(e){failures.push(`${aa.title} → ${bb.title}：${String(e)}`);}
+  finally{job.progress(completed+failures.length);}
+ }}finally{job.finish();}
+ return {total:tasks.length,completed,failures,cancelled};
 }

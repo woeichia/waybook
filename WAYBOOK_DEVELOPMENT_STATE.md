@@ -53,3 +53,10 @@ Frontend stability patch on V5.1.5.3. Reuses existing branch topology and restau
 
 ## V5.1.5.5 operational hotfix candidate
 V5.1.5.4 architecture remains frozen. Uses browser-local, server-issued admin credential bound to same family login; restored only after non-billable existing Maps usage server validation. Stored session increases same-origin storage exposure, not a Google OAuth token or password; use trusted private device and explicit lock/logout. Server revocation on offline family lock is best-effort, local removal immediate. Push registration reconciles full existing browser subscription after build/key change and missing registration; no automatic permission prompt or subscribe. Live route estimates remain in memory, expire after ten minutes and are not published; counts distinguish stored versus live. Publish retains atomic full JSON and conflict checks, avoids no-op, repeated confirmed photo uploads and unchanged cache writes. No Apps Script modifications. Full production build and physical-device push/auth/latency tests outstanding.
+
+
+## V5.1.5.6 — Routing operational correction
+- Confirming an ordinary event location starts incident-route previews for all neighboring restaurant and optional alternatives, without committing Maps results or altering unrelated saved routes.
+- Transit uses confirmed end, planned end, inferred start + stay, or a labelled representative 12:00 Taiwan departure. No exact arrival promise.
+- Actual returned transport modes are displayed; fixed reservations and existing 10-minute transient display remain unchanged.
+- Verify changed location after four restaurants, optional branches, unknown departure, mixed walking/bus/MRT, partial failure, and preservation of saved routes.

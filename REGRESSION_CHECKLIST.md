@@ -94,3 +94,10 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - [ ] Spinner is visible during search and routes; disappears on success/failure/timeout; restaurant batch progress and saved vs live counts correct.
 - [ ] No-op publish sends no write; itinerary-only edit uploads no photo binary; repeated confirmed image within current session reuses file ID. Two-admin version conflict protection unchanged.
 - [ ] Existing V5.1.5.4 branch preview, fixed reservation, media and import/export tests pass.
+
+
+## V5.1.5.6 — Routing operational correction
+- Confirming an ordinary event location starts incident-route previews for all neighboring restaurant and optional alternatives, without committing Maps results or altering unrelated saved routes.
+- Transit uses confirmed end, planned end, inferred start + stay, or a labelled representative 12:00 Taiwan departure. No exact arrival promise.
+- Actual returned transport modes are displayed; fixed reservations and existing 10-minute transient display remain unchanged.
+- Verify changed location after four restaurants, optional branches, unknown departure, mixed walking/bus/MRT, partial failure, and preservation of saved routes.

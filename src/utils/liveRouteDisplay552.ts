@@ -90,7 +90,7 @@ export function routeDisplay(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop,op
  const pending=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
  const planned=saved?.transportModes?.length?saved.transportModes:saved?.transportMode?[saved.transportMode]:pending?[pending]:!foodScoped&&/^(?:步行|walking)(?:[。！.!\s]*)$/i.test(a.transitToNext?.trim()??'')?['walking']:[];
  const live=from&&to?currentPreview(day.date,from,to,planned):undefined;
- const modeKeys=planned.length?planned:live?.route.transportModes??(live?[live.mode]:[]);
+ const modeKeys=live?.route.transportModes?.length?live.route.transportModes:planned.length?planned:(live?[live.mode]:[]);
  const href=from&&to?directionUrl(from,to,modeKeys):undefined;
  const link=href&&from&&to?{href,label:`${from.title} → ${to.title}`} : undefined;
  return {link,live,modeKeys,saved,foodScoped};
@@ -104,7 +104,7 @@ export function liveRouteText(preview:LiveRoutePreview,showDuration:boolean) {
 
 /** Keep transit facts and explicit entrance/exit references, never synthesize directions. */
 export function briefLiveRoute(notes:string):string {
- const parts=withoutTravelDuration(notes.replace(/（依原定出發時間估算，待確認）/g,'')).split(/[；;\n]/).map(s=>s.trim()).filter(Boolean);
+ const parts=withoutTravelDuration(notes.replace(/（依原定出發時間估算，待確認）|（以本日12:00代表時段估算，實際班次待確認）/g,'')).split(/[；;\n]/).map(s=>s.trim()).filter(Boolean);
  const useful=parts.filter(s=>!/^步行(?:\s*[·・:]|$)/.test(s)||/(?:入口|出口|進站|出站)/.test(s)).map(s=>s.replace(/^步行\s*[·・:]\s*/,''));
  const unique=[...new Set(useful)];
  const transit=unique.filter(s=>/→|(?:搭乘|轉乘)|入口|出口/.test(s));

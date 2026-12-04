@@ -7,7 +7,7 @@ export function RouteLink552({link}:{link:DirectionLink}) {
 }
 export function LiveRoute552({preview,showDuration=true,compact=false}:{preview:LiveRoutePreview;showDuration?:boolean;compact?:boolean}) {
  const {label,text}=liveRouteText(preview,showDuration);
- if(compact)return <div className="mt-1 text-[11px] text-[#5E5A52] leading-relaxed break-words">{text&&<p>{text}</p>}<p className="text-[10px] text-[#776953]">即時估算 · 未儲存{preview.route.notes?.includes('依原定出發時間估算')?' · 出發時間待確認':''}</p></div>;
+ if(compact)return <div className="mt-1 text-[11px] text-[#5E5A52] leading-relaxed break-words">{text&&<p>{text}</p>}<p className="text-[10px] text-[#776953]">即時估算 · 未儲存{preview.route.notes?.includes('代表時段估算')?' · 以本日12:00估算，班次待確認':preview.route.notes?.includes('依原定出發時間估算')?' · 出發時間待確認':''}</p></div>;
  const fullText=showDuration?preview.route.notes??'':text;
  const departure=preview.departureTime?new Date(preview.departureTime):null;
  const clock=(date:Date)=>date.toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hour12:false});

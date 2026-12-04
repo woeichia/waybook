@@ -11,9 +11,13 @@ export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,dat
  const requestGeneration=liveRouteGeneration();
  const travelMode=mode==='walking'?'WALK':mode==='mrt'?'TRANSIT':'DRIVE';
  const getEnd=(t:string)=>t.match(/(?:[-–—~～至]\s*)(\d{1,2}:\d{2})\s*$/)?.[1];
- const departureStart=startTime(a.time);const confirmedEnd=getEnd(a.time)??(a.schedule?.departure&&departureStart!==null?formatTime(departureStart):undefined);const end=confirmedEnd??getEnd(plannedTime(a));const estimatedDeparture=travelMode==='TRANSIT'&&!confirmedEnd&&!!end;
+ const departureStart=startTime(a.time);const confirmedEnd=getEnd(a.time)??(a.schedule?.departure&&departureStart!==null?formatTime(departureStart):undefined);
+ const planned=plannedTime(a),plannedEnd=getEnd(planned),begin=departureStart??startTime(planned),durationHint=stay(a);
+ const inferredEnd=begin!==null&&durationHint!==null&&begin+durationHint<1440?formatTime(begin+durationHint):undefined;
+ const end=confirmedEnd??plannedEnd??inferredEnd??(travelMode==='TRANSIT'?'12:00':undefined);
+ const estimateKind=travelMode==='TRANSIT'&&!confirmedEnd?(plannedEnd||inferredEnd?'planned':'representative'):undefined;
  const departureTime=end?new Date(`${date}T${end.padStart(5,'0')}:00+08:00`).toISOString():undefined;
- if(travelMode==='TRANSIT'&&!departureTime)throw Error('大眾交通出發時間待確認；請先完成排程或手動補充路線');
+ // A representative departure is a planning estimate, not a confirmed schedule anchor.
  const res=await request('route',{origin:point(a,a.id===targetId?place:undefined),destination:point(b,b.id===targetId?place:undefined),mode:travelMode,departureTime,...(mrtOnly?{mrtOnly:true}:{})});
  const route=res.routes?.[0];const duration=Number.parseFloat(route?.duration);if(!Number.isFinite(duration)||duration<0)throw Error('Google Maps 未提供有效路線');
  const list:string[]=[];const notes:string[]=[];
@@ -22,7 +26,7 @@ export async function calculateLeg(a:ItineraryStop,b:ItineraryStop,mode:Mode,dat
  }if(list.at(-1)!==m)list.push(m);}
  if(mrtOnly&&!list.includes('mrt'))throw Error('Google Maps 未提供含捷運的路線；原有交通不變，請改選其他方式');
  if(!list.length){if(travelMode==='TRANSIT')throw Error('Google Maps 未提供交通方式明細');list.push(mode);}
- const result:TravelRoute={fromEventId:a.id,toEventId:b.id,durationMinutes:Math.ceil(duration/60),transportModes:list,transportMode:list.length>1?'mixed':list[0],notes:(notes.join('；')||list.map(m=>modes[m]).join(' ＋ '))+(estimatedDeparture?'（依原定出發時間估算，待確認）':'')};
+ const result:TravelRoute={fromEventId:a.id,toEventId:b.id,durationMinutes:Math.ceil(duration/60),transportModes:list,transportMode:list.length>1?'mixed':list[0],notes:(notes.join('；')||list.map(m=>modes[m]).join(' ＋ '))+(estimateKind==='representative'?'（以本日12:00代表時段估算，實際班次待確認）':estimateKind==='planned'?'（依原定出發時間估算，待確認）':'')};
  rememberLiveRoute(date,a,b,mode,result,departureTime,place?.id,targetId,requestGeneration);
  return result;
 }
