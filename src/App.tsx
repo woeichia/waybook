@@ -317,7 +317,7 @@ export default function App() {
     setMemoryGalleries(memoryMap);
   };
 
-  const pullCloud = async (background = false) => {
+  const pullCloud = async (background = false, fromNotice = false) => {
     // Never replace an administrator's unpublished changes with the published copy.
     if (background && (publishLock557.current || mediaBusy558.current || restoreBusy558.current || cloudBusy || unpublishedEditsRef.current || isEditOpen || isShareOpen || aiOpen || selectedStopRef.current || document.hidden)) return;
     if (!cloudConfigured || cloudRequestRef.current || mediaBusy558.current || restoreBusy558.current) return false;
@@ -347,7 +347,7 @@ export default function App() {
       if (!validated.ok) throw new Error(validated.error);
       // A warm cache must not be overwritten by an unchanged cloud response.
       if (!sameVersion) {
-        if (background && latestCloudVersionRef.current) setContentNotice(true);
+        if (background && !fromNotice && latestCloudVersionRef.current) setContentNotice(true);
         resetHistory512(validated.data);publishedRefs557.current={galleries:snapshot.galleries??{},memories:memoryRefs};itineraryRef.current=validated.data;setItinerary(validated.data);
         setCloudPhotoIds(snapshot.galleries || {});
         setCloudMemoryRefs(memoryRefs);
@@ -438,22 +438,30 @@ export default function App() {
   useEffect(()=>{
     if(!noticeId||noticeBlocked||!cloudConfigured||!isOnline||noticeUpdate||noticeError)return;
     let active=true;
+    let waitTimer:number|undefined;
+    const current=()=>active&&noticeIdRef.current===noticeId;
     const run=async()=>{
-      if(!active||!bootReadyRef.current||noticeInFlight.current||cloudRequestRef.current||document.hidden)return;
+      if(!current())return;
+      // Wait only for local readiness. Never poll the network after starting this notification.
+      if(!bootReadyRef.current||noticeInFlight.current||cloudRequestRef.current||document.hidden){
+        waitTimer=window.setTimeout(()=>void run(),700);return;
+      }
       noticeInFlight.current=true;setNoticeLoading(true);
       try{
         const update=await cloudRead<PushUpdate|null>({action:'pushUpdate',updateId:noticeId});
-        if(!active||noticeIdRef.current!==noticeId||unpublishedEditsRef.current)return;
-        // Wait for the published snapshot before interpreting event IDs.
-        if(!await pullCloudRef.current(false))throw Error('未能同步最新行程，請重試。');
-        if(!active||noticeIdRef.current!==noticeId)return;
+        if(!current()||unpublishedEditsRef.current)return;
+        // A foreground pull toggles cloudBusy, which cancels this very effect.
+        // Use the existing guarded silent pull instead; keep the itinerary visible.
+        const synced=await pullCloudRef.current(true,true);
+        if(!current())return;
+        if(!synced)throw Error('未能同步最新行程，請重試。');
         if(!update||!Array.isArray(update.items)||!update.items.length){setNoticeError('此通知已過期或沒有特定活動，已同步最新行程。');return;}
         setNoticeUpdate(update);
-      }catch(e){if(active)setNoticeError(e instanceof Error?e.message:'未能讀取通知，請重試。');}
+      }catch(e){if(current())setNoticeError(e instanceof Error?e.message:'未能讀取通知，請重試。');}
       finally{noticeInFlight.current=false;setNoticeLoading(false);}
     };
-    const timer=window.setInterval(()=>void run(),700);void run();
-    return()=>{active=false;clearInterval(timer);};
+    void run();
+    return()=>{active=false;if(waitTimer!==undefined)window.clearTimeout(waitTimer);};
   },[noticeId,noticeBlocked,cloudConfigured,isOnline,noticeUpdate,noticeError,noticeRetry]);
   useEffect(() => {
     if (!cloudConfigured || isEditOpen || isShareOpen || aiOpen || cloudBusy || !isOnline) return;
@@ -988,7 +996,7 @@ export default function App() {
             {(noticeId||noticeError||noticeUpdate||noticeArrival)&&<section role="status" className="mb-3 rounded-xl bg-[#F4F2ED] ring-1 ring-black/10 p-3 text-xs text-[#5E5A52] space-y-2">
               <div className="flex items-center justify-between gap-2"><strong className="text-[#1A1A1A] text-sm">最新旅程動態</strong><button type="button" onClick={dismissNotice} aria-label="關閉更新通知">✕</button></div>
               {noticeArrival&&<p className="text-[#97702C]">{noticeArrival}</p>}
-              {noticeBlocked?<p>請先完成或發佈修改、登出管理員並關閉活動詳情，再查看通知。</p>:noticeLoading?<p>正在同步最新旅程…</p>:noticeError?<><p>{noticeError}</p>{noticeId&&<button type="button" className="rounded-full bg-white px-3 py-2 text-[#1F3FB0]" onClick={()=>{setNoticeError('');setNoticeRetry(x=>x+1);}}>重試</button>}</>:noticeUpdate?<>
+              {noticeBlocked?<p>請先完成或發佈修改、登出管理員並關閉活動詳情，再查看通知。</p>:noticeLoading?<p className="flex items-center gap-2" aria-live="polite"><span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"/>正在同步最新旅程…</p>:noticeError?<><p>{noticeError}</p>{noticeId&&<button type="button" className="rounded-full bg-white px-3 py-2 text-[#1F3FB0]" onClick={()=>{setNoticeError('');setNoticeRetry(x=>x+1);}}>重試</button>}</>:noticeUpdate?<>
                 <p>{noticeUpdate.total>noticeUpdate.items.length?`共 ${noticeUpdate.total} 項更新，顯示前 ${noticeUpdate.items.length} 項。`:`${noticeUpdate.total} 項旅程更新`}</p>
                 {noticeUpdate.items.map((c,i)=>{const day=itinerary.days.find(d=>d.stops.some(st=>st.id===c.eventId))||itinerary.days.find(d=>d.date===c.dayDate);const st=day?.stops.find(st=>st.id===c.eventId);return <button key={i} type="button" onClick={()=>goNotice(c)} className="w-full rounded-lg bg-white/70 px-3 py-2 text-left"><span className="font-medium text-[#1A1A1A]">Day {day?.dayNumber||c.dayNumber} · {st?.title||day?.title||'旅程'}</span><span className="block mt-1">{pushChangeLabel[c.type]||'旅程已更新'}　›</span></button>;})}
               </>:noticeId?<p>{isOnline?'正在等待最新旅程…':'請連接網路後查看通知。'}</p>:null}

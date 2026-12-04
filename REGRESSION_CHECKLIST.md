@@ -121,3 +121,11 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - Conditional release: only deploy if the routing provider agreement expressly permits retaining, exporting, and sharing the returned route data, including required attribution and applicable retention conditions. Standard Google Maps Routes API terms do not establish that permission.
 - Existing JSON schema, local verified journal, undo/redo, Drive publication and server interfaces unchanged. Location confirmation calculates incident routes against a candidate day and saves successful owner-specific results and the location in one verified local commit; failed legs remain pending. Restaurant calculation populates editable records; Save commits them. Batch review adds explicit Save for calculated rows, without changing preview selections. AI retains only matching fresh calculated records or existing approved records.
 - 15 targeted route-commit tests and 20 prior integrity checks pass with mocked API, storage, and cloud. Actual production Bun build, live provider, Drive and second-device acceptance remain outstanding. Adjacent food-choice groups remain unsupported. No backend changes.
+
+
+## V5.1.5.10 phone notification sync
+- [ ] Open a notification on a family phone: itinerary remains visible, spinner appears only during sync, notification details appear once.
+- [ ] Leave open for 30 seconds: no repeating loading cycle.
+- [ ] Single-item deep link, multi-item list, dismiss, offline/retry and reopen work.
+- [ ] Existing manual reload, normal background updates, save/publish and Undo/Redo still work.
+- Local mocked effect tests and syntax check are not substitutes for the live phone test.

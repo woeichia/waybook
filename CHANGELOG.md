@@ -110,3 +110,9 @@ Conversation memory and recovery.
 - Conditional release: only deploy if the routing provider agreement expressly permits retaining, exporting, and sharing the returned route data, including required attribution and applicable retention conditions. Standard Google Maps Routes API terms do not establish that permission.
 - Existing JSON schema, local verified journal, undo/redo, Drive publication and server interfaces unchanged. Location confirmation calculates incident routes against a candidate day and saves successful owner-specific results and the location in one verified local commit; failed legs remain pending. Restaurant calculation populates editable records; Save commits them. Batch review adds explicit Save for calculated rows, without changing preview selections. AI retains only matching fresh calculated records or existing approved records.
 - 15 targeted route-commit tests and 20 prior integrity checks pass with mocked API, storage, and cloud. Actual production Bun build, live provider, Drive and second-device acceptance remain outstanding. Adjacent food-choice groups remain unsupported. No backend changes.
+
+
+## V5.1.5.10 — Phone notification sync hotfix
+- Notification-triggered cloud reads use the existing silent guarded pull, without toggling the global busy state or emitting a duplicate background-update banner.
+- One network attempt per notification effect; local readiness waits use one cancellable timeout, failures require an explicit retry. Show a small accessible rotating indicator during the attempt.
+- No change to save journal, route commit, export, publishing, backend, or existing provider authorization requirements.
