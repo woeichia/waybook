@@ -22,7 +22,7 @@ interface ShareImportSheetProps {
   isOpen: boolean;
   currentTrip: ItineraryData;
   onClose: () => void;
-  onApplyItinerary: (data: ItineraryData, galleryReferences?: Record<string, string[]>, memories?: Record<string,{id:string;caption:string}[]>) => void;
+  onApplyItinerary: (data: ItineraryData, galleryReferences?: Record<string, string[]>, memories?: Record<string,{id:string;caption:string}[]>) => boolean;
   cloudGalleryReferences?: Record<string, string[]>;
   cloudMemoryReferences?: Record<string,{id:string;caption:string}[]>;
   galleryEventIds?: string[];
@@ -107,7 +107,7 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
         throw new Error(validated.error);
       }
 
-      onApplyItinerary(validated.data);
+      if(!onApplyItinerary(validated.data))throw Error('未儲存行程，請確認登入及同步狀態。');
       setAiPrompt('');
       onClose();
     } catch (err: unknown) {
@@ -181,13 +181,17 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
       if(!raw.days.every((d: any)=>Array.isArray(d.travelRoutes)))throw new Error("每一天必須包含 travelRoutes 陣列。");
       const identity=(d:ItineraryData['days'][number])=>JSON.stringify([d.date,d.stops.map(s=>s.id), (d.optionalGroups??[]).map(g=>g.eventIds)]);
       if(incoming.days.length!==currentTrip.days.length||currentTrip.days.some((d,i)=>identity(d)!==identity(incoming.days[i])))throw new Error('活動 ID、順序或備選組合不一致，已停止更新。');
-      const days=currentTrip.days.map((d,i)=>({...d,travelRoutes:incoming.days[i].travelRoutes??[]}));
-      setImportPreview({data:{...currentTrip,days},summary:`僅更新 ${days.reduce((n,d)=>n+(d.travelRoutes?.length??0),0)} 段交通資訊；活動、選擇及照片影片保持不變。`});
+      const days=currentTrip.days.map((d,i)=>{
+        const foodIds=new Set(d.stops.filter(s=>s.foodOptions?.length).map(s=>s.id));
+        const foodEdge=(r: {fromEventId:string;toEventId:string})=>foodIds.has(r.fromEventId)||foodIds.has(r.toEventId);
+        return {...d,travelRoutes:[...(d.travelRoutes??[]).filter(foodEdge),...(incoming.days[i].travelRoutes??[]).filter(r=>!foodEdge(r))]};
+      });
+      setImportPreview({data:{...currentTrip,days},summary:`更新一般活動交通；餐廳專屬交通及其他資料保持不變。餐廳路線請使用完整匯入。`});
     }catch(e){setJsonError(e instanceof Error?e.message:'JSON 格式不正確');}
   };
   const confirmImport = () => {
     if (!importPreview) return;
-    onApplyItinerary(importPreview.data, importPreview.refs, importPreview.memories);
+    if(!onApplyItinerary(importPreview.data, importPreview.refs, importPreview.memories)){setJsonError('未匯入：請確認登入、同步及本機草稿狀態。');return;}
     setImportPreview(null);
     onClose();
   };
@@ -274,7 +278,7 @@ export const ShareImportSheet: React.FC<ShareImportSheetProps> = ({
 
   const handleResetSample = () => {
     if (readOnly) return;
-    onApplyItinerary(SAMPLE_TRIP);
+    if(!onApplyItinerary(SAMPLE_TRIP)){setJsonError('未儲存範例行程。');return;}
     onClose();
   };
 

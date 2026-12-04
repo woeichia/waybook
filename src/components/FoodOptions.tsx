@@ -15,7 +15,7 @@ function FoodLegs({day,stop,option,incoming,allowPending}:{day?:ItineraryDay;sto
   const a=day?.stops.find(s=>s.id===e.fromEventId),b=day?.stops.find(s=>s.id===e.toEventId);
   const info=day&&a&&b?routeDisplay(day,a,b,{stopId:stop.id,value:option}):undefined;
   const r=option.routes.find(r=>r.fromEventId===e.fromEventId&&r.toEventId===e.toEventId);
-  const live=info?.live;const minutes=live?.route.durationMinutes??r?.durationMinutes;
+  const live=r?.durationMinutes==null?info?.live:undefined;const minutes=r?.durationMinutes??live?.route.durationMinutes;
   const modeKeys=live?.route.transportModes?.length?live.route.transportModes:info?.modeKeys.length?info.modeKeys:r?.transportModes??(r?.transportMode?[r.transportMode]:[]);
   return <div className={legs.length>1?"mb-2 rounded-lg border border-[#D9D1C3] p-2":"mb-1"} key={JSON.stringify([e.fromEventId,e.toEventId])}>
    {legs.length>1&&<p className="font-medium">{incoming?a?.title:b?.title}</p>}

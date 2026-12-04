@@ -4,34 +4,34 @@ import {scheduleDay} from './durationSchedule';
 import type {Mode} from './mapsLocalPreview';
 const pair=(r:{fromEventId:string;toEventId:string})=>JSON.stringify([r.fromEventId,r.toEventId]);
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-const routeMode=(r:TravelRoute):Mode=>{const modes=r.transportModes??[r.transportMode];return modes.some(m=>['mrt','bus','train','hsr','ferry'].includes(m??''))?'mrt':modes.every(m=>m==='walking')?'walking':r.transportMode==='taxi'?'taxi':r.transportMode==='charter'?'charter':'car';};
+const routeMode=(r:TravelRoute):Mode|undefined=>{const modes=r.transportModes??[r.transportMode];return modes.some(m=>['mrt','bus','train','hsr','ferry'].includes(m??''))?'mrt':modes.every(m=>m==='walking')?'walking':r.transportMode==='taxi'?'taxi':r.transportMode==='charter'?'charter':r.transportMode==='car'?'car':undefined;};
 // Keep user-authored routes, approved search text and Place IDs. Newly fetched
 // directions/durations and returned business names/addresses remain preview-only.
 export function productionCommit(before:ItineraryDay,after:ItineraryDay):{day:ItineraryDay;pending:boolean}{
  if(before.date!==after.date)throw Error('行程日期不符');
  const allowed=new Set(edges(after).map(pair));
- const known=[...(before.travelRoutes??[]),...before.stops.flatMap(s=>(s.foodOptions??[]).flatMap(o=>o.routes))];
  const pendingModes={...after.pendingRouteModes};const removed=new Set<string>();
- const keep=(r:TravelRoute)=>{const k=pair(r);if(!allowed.has(k))return false;if(known.some(x=>equal(x,r)))return true;removed.add(k);pendingModes[k]=pendingModes[k]??routeMode(r);return false;};
- let routes=(after.travelRoutes??[]).filter(keep);
+ const priorStop=(id:string)=>before.stops.find(x=>x.id===id),nextStop=(id:string)=>after.stops.find(x=>x.id===id);
+ const samePoint=(a:{localPlaceId?:string;mapQuery?:string}|undefined,b:{localPlaceId?:string;mapQuery?:string}|undefined)=>!!a&&!!b&&(a.localPlaceId||b.localPlaceId?!!a.localPlaceId&&a.localPlaceId===b.localPlaceId:a.mapQuery===b.mapQuery);
+ const endpointsUnchanged=(r:TravelRoute,owner?:string)=>[r.fromEventId,r.toEventId].filter(id=>id!==owner).every(id=>samePoint(priorStop(id),nextStop(id))&&priorStop(id)?.selectedFoodOptionId===nextStop(id)?.selectedFoodOptionId);
+ const keep=(r:TravelRoute,known:TravelRoute[],owner?:string)=>{const k=pair(r);if(!allowed.has(k))return false;if(endpointsUnchanged(r,owner)&&known.some(x=>equal(x,r)))return true;removed.add(k);const preference=routeMode(r);if(preference&&!pendingModes[k])pendingModes[k]=preference;return false;};
+ // Food-scoped parent edges are re-projected only from the selected option below.
+ let routes=(after.travelRoutes??[]).filter(r=>!nextStop(r.fromEventId)?.foodOptions?.length&&!nextStop(r.toEventId)?.foodOptions?.length&&keep(r,before.travelRoutes??[]));
  let stops=after.stops.map(s=>{
-  const prior=before.stops.find(x=>x.id===s.id);
+  const prior=priorStop(s.id);
   const foodOptions=s.foodOptions?.map(o=>{
-   const old=prior?.foodOptions?.find(x=>x.id===o.id&&x.mapQuery===o.mapQuery&&x.localPlaceId===o.localPlaceId);
+   const old=prior?.foodOptions?.find(x=>x.id===o.id&&samePoint(x,o));
    const routes=o.routes.flatMap(r=>{
-    if(keep(r))return [r];
+    if(keep(r,old?.routes??[],s.id))return [r];
     const previous=old?.routes.find(x=>pair(x)===pair(r)&&x.durationMinutes==null);
-    if(!previous)return [];
-    const endpoints=[r.fromEventId,r.toEventId].filter(id=>id!==s.id);
-    const unchanged=endpoints.every(id=>{const a=before.stops.find(x=>x.id===id),b=after.stops.find(x=>x.id===id);return a&&b&&a.mapQuery===b.mapQuery&&a.localPlaceId===b.localPlaceId&&a.selectedFoodOptionId===b.selectedFoodOptionId;});
-    return unchanged?[previous]:[];
+    return previous&&allowed.has(pair(r))&&endpointsUnchanged(r,s.id)?[previous]:[];
    });return {...o,routes};
   });
   const chosen=foodOptions?.find(o=>o.id===s.selectedFoodOptionId);
   const newPlace=!!s.localPlaceId&&s.localPlaceId!==prior?.localPlaceId;
   return {...s,...(newPlace?{locationName:chosen?.name??s.title,mapQuery:chosen?.mapQuery??s.localQuery??s.title}:{}),...(foodOptions?{foodOptions}:{} )};
  });
- for(const s of stops){const o=s.foodOptions?.find(o=>o.id===s.selectedFoodOptionId);for(const r of o?.routes??[]){if(r.durationMinutes!=null||!allowed.has(pair(r))||routes.some(x=>pair(x)===pair(r)))continue;const other=stops.find(x=>x.id===(r.fromEventId===s.id?r.toEventId:r.fromEventId));if(other?.foodOptions?.length)continue;routes.push(r);}}
+ for(const s of stops){const o=s.foodOptions?.find(o=>o.id===s.selectedFoodOptionId);for(const r of o?.routes??[]){if(!allowed.has(pair(r))||routes.some(x=>pair(x)===pair(r)))continue;const other=stops.find(x=>x.id===(r.fromEventId===s.id?r.toEventId:r.fromEventId));if(other?.foodOptions?.length)continue;routes.push(r);}}
  for(const k of Object.keys(pendingModes))if(!allowed.has(k))delete pendingModes[k];
  const missing=new Set([...removed].filter(k=>!routes.some(r=>pair(r)===k&&r.durationMinutes!=null)));
  // Also clear fallback timing for new unresolved edges; never claim old route is valid.

@@ -90,3 +90,10 @@ Conversation memory and recovery.
 - Transit uses confirmed end, planned end, inferred start + stay, or a labelled representative 12:00 Taiwan departure. No exact arrival promise.
 - Actual returned transport modes are displayed; fixed reservations and existing 10-minute transient display remain unchanged.
 - Verify changed location after four restaurants, optional branches, unknown departure, mixed walking/bus/MRT, partial failure, and preservation of saved routes.
+
+## V5.1.5.7 — Data Integrity Hotfix (2026-12-04)
+- Accepted itinerary edits require a verified local draft write; failed saves no longer report success. Matching-version drafts restore automatically; stale drafts remain recoverable without overwriting newer cloud data.
+- Daily saved-route editor supports independently authored ordinary, optional and restaurant-specific routes, without persisting restricted Google Maps live results.
+- Blank events can be inserted with pending routes. Move/copy/delete/reorder preserve unrelated routes and fixed reservations. Export/import uses the saved itinerary, not live previews.
+- Publish captures and validates the committed itinerary, skips unchanged content and compares the actual cloud snapshot before reporting verified success. Optional separately guarded Code.gs replacement verifies backend writes before notification; only install against an exact matching server baseline.
+- Local/mocked regression tests only: real production build, cloud read-back, and second-device verification remain required. No automatic permanent Google Maps route storage or consecutive food-to-food extension.

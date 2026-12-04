@@ -93,7 +93,7 @@ export const DayRouteView: React.FC<DayRouteViewProps> = ({ day }) => {
                     </a>
                   </div>
 
-                  {!isLast&&(notes||modeKeys.length>0||duration!=null||info?.link||info?.live)&&<TransportDisclosure key={JSON.stringify([stop.id,next?.id])} text={notes} modeKeys={info?.modeKeys.length?info.modeKeys:modeKeys} enabled duration={duration} links={info?.link?[info.link]:[]} live={info?.live}/> }
+                  {!isLast&&(notes||modeKeys.length>0||duration!=null||info?.link||info?.live)&&<TransportDisclosure key={JSON.stringify([stop.id,next?.id])} text={notes} modeKeys={info?.modeKeys.length?info.modeKeys:modeKeys} enabled duration={duration} links={info?.link?[info.link]:[]} live={duration==null?info?.live:undefined}/> }
                 </motion.div>
               </li>
             );

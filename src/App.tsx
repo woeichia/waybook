@@ -1,3 +1,5 @@
+import { SavedRoutes557 } from './components/SavedRoutes557';
+import { checkedTrip557, sameTrip557, writeDraft557, verifySnapshot557, savedRows557, stableJson557 } from './utils/integrity557';
 import { MapsActivityBubble } from './components/MapsActivityBubble';
 import { clearMapsActivities, withMapsActivity } from './utils/mapsActivity555';
 import { clearLiveRoutes } from './utils/liveRouteDisplay552';
@@ -86,6 +88,10 @@ export default function App() {
   const aiDraftDirtyRef=React.useRef(false);
   const aiFoodBusyRef=React.useRef(false);
   const aiDraftRestoreToken=React.useRef('');
+  const draftConflict557=React.useRef(false);
+  const publishLock557=React.useRef(false);
+  const publishedRefs557=React.useRef<{galleries:Record<string,string[]>;memories:Record<string,{id:string;caption:string}[]>}|null>(null);
+  const [draftConflictVisible557,setDraftConflictVisible557]=useState(false);
   const [adminAccount,setAdminAccount]=useState('');const lastAdminAccount=React.useRef('');
   const aiDraftKey='waybook_admin_ai_draft_v510'+(adminAccount&&adminAccount!=='primary'?':'+adminAccount:'');
   const [photoGalleries, setPhotoGalleries] = useState<Record<string, string[]>>({});
@@ -178,7 +184,7 @@ export default function App() {
   const editedGalleryIdsRef = React.useRef(new Set<string>());
 
   const expireAdmin = (message='管理員登入已逾時，已自動登出。') => {
-    clearAdminSession();clearLiveRoutes();clearMapsActivities();setAdminAccount('');setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);setAiOpen(false);setAiMounted(false);
+    clearAdminSession();clearLiveRoutes();clearMapsActivities();draftConflict557.current=false;setDraftConflictVisible557(false);setAdminAccount('');setAdminToken('');setAdminExpiresAt(0);setIsEditOpen(false);setIsShareOpen(false);setAiOpen(false);setAiMounted(false);
     const notice=message+(unpublishedEditsRef.current?' 未發佈修改暫時保留在此頁，請重新登入後發佈，勿重新整理或關閉。':'');
     setAdminNotice(notice);setCloudStatus(notice);
   };
@@ -195,31 +201,45 @@ export default function App() {
     return()=>{clearTimeout(timer);clearInterval(interval);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);window.removeEventListener('waybook:adminExpired',reject);};
   },[adminToken,adminExpiresAt]);
   useEffect(()=>()=>{releaseAdminSession();clearLiveRoutes();clearMapsActivities();},[]);
+  // Restore the same-account, same-published-version working draft exactly once per session.
   useEffect(()=>{
-    if(!canUseAi||cloudBusy||!adminToken||aiDraftRestoreToken.current===adminToken)return;
-    aiDraftRestoreToken.current=adminToken;
-    try{const raw=JSON.parse(localStorage.getItem(aiDraftKey)||'null');if(!raw)return;
-      if(raw.expectedUpdatedAt!==cloudUpdatedAt){setCloudStatus('有未發佈 AI 草稿，但雲端版本已變更；為避免覆蓋新行程，未自動載入。');return;}
+    if(!cloudConfigured||!cloudLoaded||!adminAccount||!bootChecked555||cloudBusy||!adminToken||aiDraftRestoreToken.current===adminToken)return;
+    aiDraftRestoreToken.current=adminToken;draftConflict557.current=false;setDraftConflictVisible557(false);
+    try{
+      const raw=JSON.parse(localStorage.getItem(aiDraftKey)||'null');if(!raw)return;
       if(unpublishedEditsRef.current&&aiDraftDirtyRef.current)return;
-      const checked=validateItineraryData(raw.itinerary);if(!checked.ok)return;
-      if(window.confirm('偵測到同版本未發佈 AI 行程草稿。是否恢復？')){unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;record512(itineraryRef.current,checked.data);itineraryRef.current=checked.data;setItinerary(checked.data);setCloudStatus('已恢復未發佈行程草稿。');}
-      else localStorage.removeItem(aiDraftKey);
-    }catch{/* preserve current itinerary */}
-  },[canUseAi,cloudBusy,adminToken,cloudUpdatedAt]);
-  useEffect(()=>{
-    if(!aiDraftDirtyRef.current||!unpublishedEditsRef.current||!adminToken||!adminAccount)return;
-    try{localStorage.setItem(aiDraftKey,JSON.stringify({expectedUpdatedAt:cloudUpdatedAt,itinerary}));}catch{setCloudStatus('無法保存本機 AI 草稿，請勿重新整理。');}
-  },[itinerary,adminToken,cloudUpdatedAt]);
+      const checked=checkedTrip557(raw.itinerary);
+      if(raw.expectedUpdatedAt!==cloudUpdatedAt){
+        if(published512.current&&sameTrip557(checked,published512.current)){localStorage.removeItem(aiDraftKey);return;}
+        draftConflict557.current=true;setDraftConflictVisible557(true);setCloudStatus('舊草稿與雲端版本不同；請先下載備份或捨棄舊草稿，避免覆蓋其他管理員的修改。');return;
+      }
+      if(published512.current&&sameTrip557(checked,published512.current)){localStorage.removeItem(aiDraftKey);return;}
+      unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;record512(itineraryRef.current,checked);itineraryRef.current=checked;setItinerary(checked);setCloudStatus('已恢復本機未發佈行程草稿。');
+    }catch(e){draftConflict557.current=true;setDraftConflictVisible557(true);setCloudStatus('本機草稿無法驗證；請先備份，勿覆蓋。');}
+  },[cloudConfigured,cloudLoaded,adminAccount,bootChecked555,cloudBusy,adminToken,cloudUpdatedAt]);
   const checkAdminEdit=()=>{
+    if(publishLock557.current||cloudRequestRef.current||draftConflict557.current)return false;
     if(!cloudConfigured)return true;
-    try{requireAdminSession(adminToken);return Boolean(adminToken);}catch{return false;}
+    try{requireAdminSession(adminToken);return Boolean(adminToken)&&!!adminAccount&&bootChecked555&&cloudLoaded&&aiDraftRestoreToken.current===adminToken;}catch{return false;}
   };
+  const persistDraft557=(next:ItineraryData)=>{
+    try{
+      checkedTrip557(next);
+      if(cloudConfigured){writeDraft557(localStorage,aiDraftKey,cloudUpdatedAt,next);}
+      else{saveItineraryToStorage(next);if(!sameTrip557(loadSavedItinerary(),next))throw Error('本機儲存未確認');}
+      return true;
+    }catch(e){setCloudStatus('未儲存：'+String(e));return false;}
+  };
+  const downloadConflict557=()=>{
+    try{const raw=localStorage.getItem(aiDraftKey);if(!raw)return;let text=raw;try{const parsed=JSON.parse(raw);text=JSON.stringify(checkedTrip557(parsed.itinerary),null,2);}catch{/* Download original if malformed. */}const a=document.createElement('a');const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.href=url;a.download='waybook-conflicting-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setCloudStatus(String(e));}
+  };
+  const discardConflict557=()=>{if(!window.confirm('確定捨棄舊草稿？請先備份。'))return;try{localStorage.removeItem(aiDraftKey);draftConflict557.current=false;setDraftConflictVisible557(false);setCloudStatus('舊草稿已捨棄。');}catch(e){setCloudStatus(String(e));}};
   const isOnline = useOnlineStatus();
   const { weather, isLoading: weatherLoading, error: weatherError } = useTripWeather(itinerary, isOnline, itinerary.days[selectedDayIndex]?.date);
 
   useEffect(() => {
-    saveItineraryToStorage(itinerary);
-  }, [itinerary]);
+    if(!cloudConfigured||(!unpublishedEditsRef.current&&published512.current))saveItineraryToStorage(itinerary);
+  }, [itinerary,cloudConfigured]);
 
   useEffect(() => {
     if (selectedDayIndex >= itinerary.days.length) {
@@ -257,7 +277,7 @@ export default function App() {
 
   const pullCloud = async (background = false) => {
     // Never replace an administrator's unpublished changes with the published copy.
-    if (background && (adminToken || unpublishedEditsRef.current || isEditOpen || selectedStopRef.current || document.hidden)) return;
+    if (background && (publishLock557.current || cloudBusy || unpublishedEditsRef.current || isEditOpen || isShareOpen || aiOpen || selectedStopRef.current || document.hidden)) return;
     if (!cloudConfigured || cloudRequestRef.current) return false;
     if (!background && unpublishedEditsRef.current) {setCloudStatus('尚有未發佈修改，請先登入管理員並發佈，避免覆蓋草稿。');return false;}
     cloudRequestRef.current = true;
@@ -274,7 +294,7 @@ export default function App() {
       }
       const memoryRefs = snapshot.memoryGalleries || {};
       const ids = [...new Set([...Object.values(snapshot.galleries || {}).flat(), ...Object.values(memoryRefs).flat().map(item=>item.id)])];
-      const sameVersion = Boolean(snapshot.updatedAt && snapshot.updatedAt === latestCloudVersionRef.current);
+      const sameVersion = Boolean(snapshot.updatedAt && snapshot.updatedAt === latestCloudVersionRef.current && published512.current && sameTrip557(snapshot.itinerary,published512.current) && stableJson557(snapshot.galleries??{})===stableJson557(publishedRefs557.current?.galleries??{}) && stableJson557(memoryRefs)===stableJson557(publishedRefs557.current?.memories??{}));
       const missing = ids.filter(id => !photoCacheRef.current[id]);
       if (sameVersion && missing.length === 0) {
         setCloudLoaded(true);
@@ -286,7 +306,7 @@ export default function App() {
       // A warm cache must not be overwritten by an unchanged cloud response.
       if (!sameVersion) {
         if (background && latestCloudVersionRef.current) setContentNotice(true);
-        resetHistory512(validated.data);setItinerary(validated.data);
+        resetHistory512(validated.data);publishedRefs557.current={galleries:snapshot.galleries??{},memories:memoryRefs};itineraryRef.current=validated.data;setItinerary(validated.data);
         setCloudPhotoIds(snapshot.galleries || {});
         setCloudMemoryRefs(memoryRefs);
         setCloudUpdatedAt(snapshot.updatedAt || '');
@@ -342,7 +362,7 @@ export default function App() {
         if (active && cached) {
           const validated = validateItineraryData(cached.snapshot.itinerary);
           if (validated.ok) {
-            resetHistory512(validated.data);setItinerary(validated.data);
+            resetHistory512(validated.data);publishedRefs557.current={galleries:cached.snapshot.galleries??{},memories:cached.snapshot.memoryGalleries??{}};itineraryRef.current=validated.data;setItinerary(validated.data);
             setCloudUpdatedAt(cached.snapshot.updatedAt);
             setCloudPhotoIds(cached.snapshot.galleries);
             setCloudMemoryRefs(cached.snapshot.memoryGalleries || {});
@@ -372,7 +392,7 @@ export default function App() {
   // remains a manual fallback. No need to reinstall or redeploy after edits.
   const pullCloudRef = React.useRef(pullCloud);
   pullCloudRef.current = pullCloud;
-  const noticeBlocked=!!adminToken||isEditOpen||isShareOpen||!!selectedStop||unpublishedEditsRef.current;
+  const noticeBlocked=cloudBusy||isEditOpen||isShareOpen||aiOpen||!!selectedStop||unpublishedEditsRef.current;
   useEffect(()=>{
     if(!noticeId||noticeBlocked||!cloudConfigured||!isOnline||noticeUpdate||noticeError)return;
     let active=true;
@@ -394,7 +414,7 @@ export default function App() {
     return()=>{active=false;clearInterval(timer);};
   },[noticeId,noticeBlocked,cloudConfigured,isOnline,noticeUpdate,noticeError,noticeRetry]);
   useEffect(() => {
-    if (!cloudConfigured || !!adminToken || isEditOpen || !isOnline) return;
+    if (!cloudConfigured || isEditOpen || isShareOpen || aiOpen || cloudBusy || !isOnline) return;
     const check = () => {
       if (document.hidden || unpublishedEditsRef.current || selectedStopRef.current || noticeIdRef.current) return;
       const now = Date.now();
@@ -424,7 +444,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(interval);
     };
-  }, [cloudConfigured, adminToken, isEditOpen, isOnline]);
+  }, [cloudConfigured, adminToken, isEditOpen, isShareOpen, aiOpen, cloudBusy, isOnline]);
 
   const acceptAdmin555 = async (session:AdminSession,resumed=false) => {
       if(!session.accountKey){clearAdminSession();throw Error('請先更新正式版 Apps Script V5.1.3');}
@@ -477,9 +497,15 @@ export default function App() {
     expireAdmin('已登出管理員。');
   };
   const publishCloud = async (notifyFamily = false) => {
-    if (!cloudConfigured || !adminToken || cloudBusy || !cloudLoaded || !checkAdminEdit()) return;
-    if(!notifyFamily&&cloudUpdatedAt&&published512.current&&!unpublishedEditsRef.current&&!editedGalleryIdsRef.current.size&&!editedMemoryIdsRef.current.size&&JSON.stringify(itinerary)===JSON.stringify(published512.current)){setCloudStatus('沒有需要發佈的修改。');return;}
-    if (!window.confirm('發佈後家人的手機將看到這份行程和相片。確定發佈？'+(itinerary.days.some(d=>Object.keys(d.pendingRouteModes??{}).length||d.travelRoutes?.some(r=>r.durationMinutes==null)||d.stops.some(s=>s.foodOptions?.some(o=>o.routes.length===0||o.routes.some(r=>r.durationMinutes==null))))?'\n部分交通仍待確認，請核實後再發佈。':''))) return;
+    if (!cloudConfigured || !adminToken || cloudBusy || cloudRequestRef.current || !cloudLoaded || !checkAdminEdit()) {setCloudStatus('目前無法發佈，請確認登入及同步狀態。');return;}
+    if(cloudUpdatedAt&&published512.current&&publishedRefs557.current&&!editedGalleryIdsRef.current.size&&!editedMemoryIdsRef.current.size&&sameTrip557(itineraryRef.current,published512.current)&&stableJson557(cloudPhotoIds)===stableJson557(publishedRefs557.current.galleries)&&stableJson557(cloudMemoryRefs)===stableJson557(publishedRefs557.current.memories)){
+      try{localStorage.removeItem(aiDraftKey);}catch{}aiDraftDirtyRef.current=false;unpublishedEditsRef.current=false;setCloudStatus('沒有需要發佈的修改；不會發送更新通知。');return;
+    }
+    let intended:ItineraryData;
+    try{intended=checkedTrip557(itineraryRef.current);}catch(e){setCloudStatus('無法發佈：'+String(e));return;}
+    const pending=intended.days.flatMap(savedRows557).filter(r=>r.route?.durationMinutes==null).length;
+    if (!window.confirm('發佈後家人將看到已儲存的行程及相片。Google Maps 即時預覽不會發佈。'+(pending?`\n尚有 ${pending} 段交通未儲存分鐘；可先返回「儲存交通安排」，或以待確認狀態發佈。`:'')+'\n確定發佈？'))return;
+    publishLock557.current=true;
     setCloudBusy(true);
     const publishStarted=Date.now();let uploadedCount=0;
     if(uploadVersion555.current!==cloudUpdatedAt){uploadedPhotoRefs555.current.clear();uploadVersion555.current=cloudUpdatedAt;}
@@ -494,7 +520,7 @@ export default function App() {
       return result.fileId;
     };
     try {
-      const activeStopIds = new Set(itinerary.days.flatMap(day => day.stops.map(stop => stop.id)));
+      const activeStopIds = new Set(intended.days.flatMap(day => day.stops.map(stop => stop.id)));
       const remote: Record<string,string[]> = {};
       // Retain existing cloud refs unless the admin explicitly edited this gallery.
       // A partially cached photo list must NEVER delete Drive references on publish.
@@ -539,10 +565,13 @@ export default function App() {
         }
       }
       setCloudStatus(`新增照片上傳完成（${uploadedCount} 張）；正在提交行程及照片參照…`);
-      const result = await cloudWrite<{updatedAt:string;pushQueued?:boolean}>('publish', {itinerary, galleries:remote, memoryGalleries:memoryRemote, expectedUpdatedAt:cloudUpdatedAt, notifyFamily}, adminToken);
+      const result = await cloudWrite<{updatedAt:string;pushQueued?:boolean}>('publish', {itinerary:intended, galleries:remote, memoryGalleries:memoryRemote, expectedUpdatedAt:cloudUpdatedAt, notifyFamily}, adminToken);
+      setCloudStatus('雲端已接收；正在回讀核對實際發佈資料…');
+      const readBack=await cloudRead<CloudSnapshot|null>({action:'snapshot'});
+      verifySnapshot557(readBack,result.updatedAt,intended,remote,memoryRemote);
       setCloudUpdatedAt(result.updatedAt); setCloudPhotoIds(remote); setCloudMemoryRefs(memoryRemote);
       latestCloudVersionRef.current = result.updatedAt;
-      resetHistory512(itinerary);unpublishedEditsRef.current = false;
+      resetHistory512(intended);publishedRefs557.current={galleries:remote,memories:memoryRemote};itineraryRef.current=intended;setItinerary(intended);unpublishedEditsRef.current = false;
       aiDraftDirtyRef.current=false;try{localStorage.removeItem(aiDraftKey);}catch{}
       editedGalleryIdsRef.current.clear();
       editedMemoryIdsRef.current.clear();
@@ -553,12 +582,12 @@ export default function App() {
       const changedData=Object.entries(confirmedPhotoData).filter(([id,photo])=>photoCacheRef.current[id]!==photo);
       photoCacheRef.current=nextData;
       setCloudPhotoData(nextData);
-      void savePublishedSnapshot({version:1,updatedAt:result.updatedAt,itinerary,galleries:remote,memoryGalleries:memoryRemote}).catch(()=>{});
+      void savePublishedSnapshot({version:1,updatedAt:result.updatedAt,itinerary:intended,galleries:remote,memoryGalleries:memoryRemote}).catch(()=>{});
       for(const [id,photo] of changedData)void saveCachedPhoto(id,photo).catch(()=>{});
       uploadedPhotoRefs555.current.clear();
-      setCloudStatus(`發佈成功！本次新增上傳 ${uploadedCount} 張，耗時 ${Math.round((Date.now()-publishStarted)/1000)} 秒。家人開啟 App 後會自動更新。` + (notifyFamily ? (result.pushQueued ? ' 已提交推播通知。' : ' 通知未能提交，可稍後在通知設定測試。') : ''));
+      setCloudStatus(`發佈及雲端回讀核對成功！本次新增上傳 ${uploadedCount} 張，耗時 ${Math.round((Date.now()-publishStarted)/1000)} 秒。家人開啟 App 後會自動更新。` + (notifyFamily ? (result.pushQueued ? ' 已提交推播通知。' : ' 通知未能提交，可稍後在通知設定測試。') : ''));
     } catch (error) { setCloudStatus(error instanceof Error ? error.message : '發佈失敗'); }
-    finally { setCloudBusy(false); }
+    finally { publishLock557.current=false;setCloudBusy(false); }
   };
 
   const handleSaveMemories = async (stopId: string, items: MemoryPhoto[]) => {
@@ -600,7 +629,8 @@ export default function App() {
   };
 
   const handleApplyItinerary = (nextData: ItineraryData, backupGalleryRefs?: Record<string,string[]>, backupMemoryRefs?: Record<string,{id:string;caption:string}[]>) => {
-    if (!checkAdminEdit()) { setCloudStatus('請先以管理員身分登入後再匯入行程。'); return; }
+    if (!checkAdminEdit()||cloudBusy||cloudRequestRef.current) { setCloudStatus('目前無法匯入行程，請確認管理員及同步狀態。'); return false; }
+    if(!persistDraft557(nextData))return false;
     unpublishedEditsRef.current = true;
     if (backupGalleryRefs) {
       // Restore references for events with no current media; never replace working
@@ -653,6 +683,7 @@ export default function App() {
     if (window.location.hash.startsWith('#trip=')) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
+    return true;
   };
 
   // Motion trial: horizontal day swipe uses the same day selection and history as a day tab.
@@ -715,11 +746,13 @@ export default function App() {
   const activeDay = itinerary.days[selectedDayIndex] ?? itinerary.days[0];
   const selectAiDate=(date:string)=>{const i=itineraryRef.current.days.findIndex(d=>d.date===date);if(i>=0){handleSelectDay(i);setRoutePreview({});setPlanPreview({});}};
   const updateManualTrip=(data:ItineraryData,skipAutoDate?:string)=>{
-    if(!checkAdminEdit()||cloudBusy||cloudRequestRef.current)return false;
+    if(!checkAdminEdit()||cloudBusy||cloudRequestRef.current){setCloudStatus('未儲存：請確認管理員登入或稍候同步完成。');return false;}
     const ids=data.days.flatMap(d=>d.stops.map(st=>st.id));const validation=validateItineraryData(data);if(new Set(ids).size!==ids.length||!validation.ok){window.alert(validation.ok?'活動 ID 重複，未套用。':validation.error);return false;}
     const timingKey=(d:ItineraryDay)=>JSON.stringify([d.stops.map(s=>[s.id,s.time,s.schedule,s.selectedFoodOptionId,s.foodOptions?.map(o=>[o.id,o.routes])]),d.optionalGroups,d.travelRoutes,d.pendingRouteModes]);
     const recovered=recoverConnections(itineraryRef.current,data,[...past512.current].reverse().concat(published512.current?[published512.current]:[]));
     const next={...recovered,days:recovered.days.map(d=>{const prior=itineraryRef.current.days.find(x=>x.date===d.date);return d.date!==skipAutoDate&&(aiAutoByDate[d.date]||d.stops[0]?.schedule?.departure)&&(!prior||timingKey(prior)!==timingKey(d))?scheduleManualDay(d).day:d;})};
+    if(stableJson557(itineraryRef.current)===stableJson557(next))return true;
+    if(!persistDraft557(next))return false;
     record512(itineraryRef.current,next);unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=next;setItinerary(next);
     const selected=selectedStopRef.current;if(selected){const updated=next.days.flatMap(d=>d.stops).find(x=>x.id===selected.id);if(updated){selectedStopRef.current=updated;setSelectedStop(updated);}}
     return true;
@@ -738,12 +771,15 @@ export default function App() {
     if(!target||!validateItineraryData(target).ok)return;
     const ids=new Set(target.days.flatMap(d=>d.stops.map(s=>s.id)));
     if([...editedGalleryIdsRef.current,...editedMemoryIdsRef.current].some(id=>!ids.has(id))){window.alert('此操作會隱藏有未發佈照片或回憶的活動。請先備份及處理這些活動的媒體。');return;}
+    const atBaseline=!!base&&sameTrip557(target,base);
+    if(atBaseline){try{if(cloudConfigured)localStorage.removeItem(aiDraftKey);else if(!persistDraft557(target))return;}catch(e){setCloudStatus('無法清除舊草稿：'+String(e));return;}}
+    else if(!persistDraft557(target))return;
     if(action==='undo'){past512.current.pop();future512.current=[...future512.current,current].slice(-30);}
     else if(action==='redo'){future512.current.pop();past512.current=[...past512.current,current].slice(-30);}
     else record512(current,target);
-    bumpHistory512(n=>n+1);unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=target;setItinerary(target);
+    bumpHistory512(n=>n+1);aiDraftDirtyRef.current=!atBaseline;unpublishedEditsRef.current=!atBaseline||!!editedGalleryIdsRef.current.size||!!editedMemoryIdsRef.current.size||(!!publishedRefs557.current&&(stableJson557(cloudPhotoIds)!==stableJson557(publishedRefs557.current.galleries)||stableJson557(cloudMemoryRefs)!==stableJson557(publishedRefs557.current.memories)));itineraryRef.current=target;setItinerary(target);
     setRoutePreview({});setPlanPreview({});setAiMounted(false);setSelectedStop(null);selectedStopRef.current=null;
-    setCloudStatus('已更新本機行程；尚未發佈。');
+    setCloudStatus(atBaseline?'已還原上次發佈的行程；媒體修改另行保留。':'已更新本機行程；尚未發佈。');
   };
   const applyManualDay=(before:ItineraryDay,after:ItineraryDay,skipAuto=false)=>{
     if(!canUseAi||!checkAdminEdit()||before.date!==after.date)throw Error('請先登入管理員');
@@ -772,6 +808,7 @@ export default function App() {
     const next={...latest,days:latest.days.map(d=>d.date===before.date?after:d)};
     const ids=next.days.flatMap(d=>d.stops.map(st=>st.id));
     if(new Set(ids).size!==ids.length||!validateItineraryData(next).ok)return false;
+    if(!persistDraft557(next))return false;
     record512(itineraryRef.current,next);unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;itineraryRef.current=next;
     setItinerary(next);setAiAutoByDate(old=>({...old,[after.date]:enableAuto}));selectAiDate(after.date);
     setCloudStatus('AI 行程草稿已更新，尚未發佈給家人。');
@@ -803,8 +840,7 @@ export default function App() {
     if(!window.confirm(id?'確認實際前往此行程？請發佈以同步給家人。':'解除已確認行程？請發佈以同步給家人。')) return;
     const key=groupKey(activeDay,ids);
     setRoutePreview(old=>{const next={...old};delete next[key];return next;});
-    unpublishedEditsRef.current=true;
-    updateManualTrip({...itineraryRef.current,days:itineraryRef.current.days.map((day,i)=>i===selectedDayIndex?{...day,optionalGroups:day.optionalGroups?.map(g=>g.eventIds[0]===ids[0]&&g.eventIds[1]===ids[1]?{...g,selectedEventId:id}:g)}:day)});
+    if(!updateManualTrip({...itineraryRef.current,days:itineraryRef.current.days.map((day,i)=>i===selectedDayIndex?{...day,optionalGroups:day.optionalGroups?.map(g=>g.eventIds[0]===ids[0]&&g.eventIds[1]===ids[1]?{...g,selectedEventId:id}:g)}:day)}))window.alert('未儲存備選活動，請重試。');
   };
 
 
@@ -885,7 +921,9 @@ export default function App() {
             {isAdmin && isEditOpen && canUseAi&&activeDay&&<DepartureSettings513 key={JSON.stringify(activeDay)} day={activeDay} onApply={(d,enabled)=>{try{applyManualDay(activeDay,d,true);setAiAutoByDate(old=>({...old,[d.date]:enabled}));}catch(e){window.alert(String(e));}}}/>}
             {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]||!!activeDay.stops[0]?.schedule?.departure} disabled={!!activeDay.stops[0]?.schedule?.departure} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{(aiAutoByDate[activeDay.date]||activeDay.stops[0]?.schedule?.departure)&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay} currentDay={effectiveDisplayDay}/>}</div>}
             {isAdmin && isEditOpen && <div className="rounded-xl bg-white p-3 text-xs space-y-2" data-history-revision={historyTick512}><div className="font-semibold">行程復原 · {unpublishedEditsRef.current?'尚未發佈':'已發佈'}</div><div className="flex flex-wrap gap-2"><button type="button" className="underline disabled:opacity-40" disabled={!past512.current.length||cloudBusy} onClick={()=>useHistory512('undo')}>↶ 復原</button><button type="button" className="underline disabled:opacity-40" disabled={!future512.current.length||cloudBusy} onClick={()=>useHistory512('redo')}>↷ 重做</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('recover')}>恢復原有交通</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('restore')}>還原至上次發佈版本</button></div><p>僅復原行程，不刪除照片或回憶。請核實交通後再發佈。</p></div>}
-            {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data=>updateManualTrip(data)}
+            {isAdmin&&draftConflictVisible557&&<div role="alert" className="rounded-xl bg-white p-3 text-xs space-y-2"><p>舊草稿需要處理後才能繼續編輯。</p><button type="button" className="underline mr-3" onClick={downloadConflict557}>下載舊草稿備份</button><button type="button" className="underline" onClick={discardConflict557}>捨棄舊草稿</button></div>}
+            {isAdmin&&isEditOpen&&activeDay&&<SavedRoutes557 key={activeDay.date} day={activeDay} onSave={next=>{try{if(itineraryRef.current.days.find(d=>d.date===activeDay.date)!==activeDay)throw Error('行程已變更');return updateManualTrip({...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===activeDay.date?next:d)});}catch(e){setCloudStatus(String(e));return false;}}}/>}
+            {isAdmin && isEditOpen && <ItineraryEditor data={itinerary} dayIndex={selectedDayIndex} onChange={data=>{if(itineraryRef.current!==itinerary){setCloudStatus('行程已變更，請重試。');return false;}return updateManualTrip(data);}}
                renderLocalTiming={(stop,day,update)=><TimingLocalEditor key={stop.id} stop={stop} day={day} active={!!aiAutoByDate[day.date]||!!day.stops[0]?.schedule?.departure} onChange={update}/>}
                renderLocalMaps={canUseAi?(stop,day)=>!stop.foodOptions?.length?<details className="rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-xs font-semibold">Google Maps 地點與交通</summary><MapsLocalPanel key={JSON.stringify([stop.id,stop.mapQuery,day.stops,day.travelRoutes])} production day={day} stop={stop} onSaveProduction={(p,q,_n,i,o)=>saveAndPreviewLocation556(day,stop.id,p,q,i,o)}/></details>:null:undefined} onCopyEventPhotos={handleCopyEventPhotos} onEstimateRoutes={async stops => { if (!adminToken) throw new Error('請先以管理員身分登入'); return withMapsActivity('route',()=>cloudWrite<RoutePlanResponse>('routePlan', {stops}, adminToken)); }}
                photoEventIds={[...new Set([...Object.keys(cloudPhotoIds).filter(id => cloudPhotoIds[id]?.length), ...Object.keys(photoGalleries).filter(id => photoGalleries[id]?.length), ...Object.keys(cloudMemoryRefs).filter(id=>cloudMemoryRefs[id]?.length), ...Object.keys(memoryGalleries).filter(id=>memoryGalleries[id]?.length)])]}
@@ -979,7 +1017,7 @@ export default function App() {
               if(!window.confirm(["確認餐廳？請發佈以同步給家人。",...warnings].join('\n')))return;
               if(!checkAdminEdit())return;
               if(usedAiPending){if(!applyAiDay(original,next))throw Error('行程已變更，請重新確認');}
-              else{unpublishedEditsRef.current=true;aiDraftDirtyRef.current=true;const updatedTrip={...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===original.date?next:d)};record512(itineraryRef.current,updatedTrip);itineraryRef.current=updatedTrip;setItinerary(updatedTrip);}
+              else{const updatedTrip={...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===original.date?next:d)};if(!updateManualTrip(updatedTrip))throw Error('未儲存餐廳選擇，請重試');}
               if(selectedStopRef.current?.id===stopId){const updated=next.stops.find(s=>s.id===stopId)!;selectedStopRef.current=updated;setSelectedStop(updated);}
             }catch(e){window.alert(e instanceof Error?e.message:String(e));}finally{aiFoodBusyRef.current=false;}
           }:undefined}

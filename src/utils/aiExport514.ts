@@ -1,7 +1,7 @@
 import type { ItineraryData, ItineraryStop, ItineraryDay, TravelRoute } from '../types/itinerary';
 import { modes, edges } from './branchRoutes';
 
-export const AI_EXPORT_VERSION = '5.1.5.6';
+export const AI_EXPORT_VERSION = '5.1.5.7';
 const transportModes = Object.keys(modes).filter(m => m !== 'mixed');
 const pendingModes = ['walking', 'mrt', 'car', 'taxi', 'charter'] as const;
 const exampleStop = (id: string, title: string, category: string, time = '時間待定'): ItineraryStop => ({id,title,category,time,description:'',image:'',images:[],locationName:title,mapQuery:title,transitToNext:''});
@@ -26,7 +26,7 @@ export function planningGuide514() {
   purpose:'給外部 AI 的完整 Waybook 行程資料格式說明；即使本次行程尚未使用某功能，仍可依規格新增。範例並非實際行程，不得複製為真實地點或路線。',
   capabilities:{normalEvents:true,foodOptions:true,optionalEventPairs:true,mixedTransport:true,routeSpecificNotes:true,departureStation:true,fixedReservations:true,flexibleDurationScheduling:true,locationSearchInApp:true,routeCalculationInApp:true,pendingRouteModes:true,manualEditing:true,adminAiAssistant:true,undoRedo:true,explicitPublishing:true,privateCloudChatSync:false,automaticPersistentMapsResponses:false},
   instructions:[
-   'For pending public transport use mrt (the existing preference code for automatic transit, including bus and walking); actual steps are returned by Maps. Confirming a changed location triggers incident route previews, including all neighboring restaurant alternatives. Unknown departure times may use an original/planned or explicitly labelled representative daytime departure, not a confirmed schedule. Live estimates are never persisted or exported.',
+   'For pending public transport use mrt (the existing preference code for automatic transit, including bus and walking); actual steps are returned by Maps. Confirming a changed location triggers incident route previews, including all neighboring restaurant alternatives. Unknown departure times may use an original/planned or explicitly labelled representative daytime departure, not a confirmed schedule. Live estimates are never persisted or exported. Use the administrator 儲存交通安排 editor for independently authored or otherwise licensed travel durations and instructions. Publication includes only committed itinerary records; compare cloud read-back before reporting success.',
    'Read the provided external itinerary or source link first. If inaccessible, report it rather than inventing content. Fit requested changes into the existing trip. Use Taiwanese Traditional Chinese for user-facing descriptions and directions.',
    'Return a complete JSON file, not a partial fragment. Preserve the input envelope: full backup format waybook-full-backup-v1 has itinerary, galleries and memoryGalleries at top level; ordinary planning export has trip and days at top level. Keep waybookPlanningGuide metadata unchanged. Full backup imports use itinerary; ordinary imports use trip and days.',
    'Keep all unrelated dates, events, descriptions, photos, images, existing IDs, bookings and confirmed selections unchanged. Unique nonempty stop IDs across the entire trip are mandatory. Move an existing event with its ID, do not recreate it. Do not delete events with media references. Copy events with new unique IDs only when explicitly requested. Preserve gallery and memory reference maps exactly; never invent Drive file IDs. Video files, actual photo bytes, chat history, private credentials and server settings are not included in this export.',

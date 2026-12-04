@@ -90,7 +90,7 @@ export function routeDisplay(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop,op
  const pending=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
  const planned=saved?.transportModes?.length?saved.transportModes:saved?.transportMode?[saved.transportMode]:pending?[pending]:!foodScoped&&/^(?:步行|walking)(?:[。！.!\s]*)$/i.test(a.transitToNext?.trim()??'')?['walking']:[];
  const live=from&&to?currentPreview(day.date,from,to,planned):undefined;
- const modeKeys=live?.route.transportModes?.length?live.route.transportModes:planned.length?planned:(live?[live.mode]:[]);
+ const modeKeys=saved?.durationMinutes!=null&&planned.length?planned:live?.route.transportModes?.length?live.route.transportModes:planned.length?planned:(live?[live.mode]:[]);
  const href=from&&to?directionUrl(from,to,modeKeys):undefined;
  const link=href&&from&&to?{href,label:`${from.title} → ${to.title}`} : undefined;
  return {link,live,modeKeys,saved,foodScoped};
