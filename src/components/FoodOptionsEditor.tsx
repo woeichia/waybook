@@ -62,7 +62,7 @@ export function FoodOptionsEditor({day,stop,onSave,mapsEnabled=false}:{day:Itine
   S(`已取得 ${successes} 段即時預覽（未儲存）。`+(errors.length?'\n'+errors.join('\n'):''));
   }finally{activity.finish();}
  });
- const save=()=>{try{const parsed=parseFoodOptions(options);if(!onSave(parsed,selected))throw Error('未儲存：行程驗證、管理員登入或同步狀態不允許修改。請查看提示並重試。');S('已儲存餐廳資料及自訂交通欄位（非 Google Maps 即時估算）；尚未發佈。')}catch(e){S(String(e));}};
+ const save=()=>{try{const parsed=parseFoodOptions(options);if(JSON.stringify(parsed)===JSON.stringify(parseFoodOptions(stop.foodOptions??[]))&&selected===(stop.selectedFoodOptionId??null)){S('沒有新的餐廳資料或自訂交通可儲存；Google Maps 即時預覽未儲存。');return;}if(!onSave(parsed,selected))throw Error('未儲存：行程驗證、管理員登入或同步狀態不允許修改。請查看提示並重試。');S('儲存成功・餐廳資料及自訂交通已確認・尚未發佈。')}catch(e){S(String(e));}};
  return <details className="rounded-xl bg-[#F4F2ED] p-3 space-y-3"><summary className="cursor-pointer text-sm font-semibold">編輯餐廳選項 · {options.length} 間</summary>
  <p className="text-xs">每間餐廳有獨立地點及前後交通。空白分鐘＝待確認。Google Maps 即時結果會暫時顯示在相應的餐廳及行程路線，未儲存或發佈。可另填自行核實的時間及說明後儲存。</p>
  {options.map(o=><article key={o.id} className="rounded-xl border border-black/10 bg-[#FAF7EF] p-3 space-y-2">
