@@ -1,8 +1,13 @@
+import { withMapsActivity } from './mapsActivity555';
 import {getGoogleIdToken,GOOGLE_CLIENT_ID,cloudWrite,requireAdminSession} from './driveCloud';
 let token='';let expires=0;
 const url=(import.meta.env.VITE_WAYBOOK_MAPS_TEST_URL||'').trim();
 export function clearMapsLogin(){token='';expires=0;}
-export async function mapsRequest(path:string,data:unknown):Promise<any>{
+export function mapsRequest(path:string,data:unknown):Promise<any>{
+ const kind=path==='search'?'search':path==='route'?'route':null;
+ return kind?withMapsActivity(kind,()=>requestMaps(path,data)):requestMaps(path,data);
+}
+async function requestMaps(path:string,data:unknown):Promise<any>{
  if(location.origin==='https://woeichia.github.io'){
   const action=({search:'mapsSearch',route:'mapsRoute',usage:'mapsUsage',ai:'aiPropose'} as Record<string,string>)[path];
   if(!action)throw Error('正式版暫不支援此操作');

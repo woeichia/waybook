@@ -11,30 +11,75 @@ export function cloudRead<T>(params: Record<string, string>, timeout = 30000): P
   return familyRead<T>(params, timeout);
 }
 
-// An admin session is a server-issued, fixed 12-hour credential; memory only.
+// Resume a server-issued administrator credential only within its original expiry
+// and the same family login. The server still checks authorization on every write.
 export type AdminSession = { token:string; expiresAt:number; accountKey?:string };
+const ADMIN_SESSION_KEY='waybook_admin_session_v555';
 let activeAdmin:AdminSession|null=null;
+let activeFamilyToken='';
 const expiredMessage='管理員登入已過期，請重新登入。';
+function validAdminSession(value:unknown):value is AdminSession {
+  const s=value as AdminSession|undefined;
+  return !!s && /^wbadmin_[a-f0-9]{64}$/.test(s.token||'') && Number.isFinite(s.expiresAt) && s.expiresAt>Date.now() && typeof s.accountKey==='string' && /^(primary|admin-[A-Za-z0-9_-]{20,100}=*)$/.test(s.accountKey);
+}
+function forgetRememberedAdmin(){try{localStorage.removeItem(ADMIN_SESSION_KEY);}catch{/* Storage restricted. */}}
+function rememberAdmin(session:AdminSession,familyToken:string){try{localStorage.setItem(ADMIN_SESSION_KEY,JSON.stringify({session,familyToken}));}catch{/* Continue in memory when browser storage is unavailable. */}}
+export function readRememberedAdmin():AdminSession|null {
+  try {
+    const raw=localStorage.getItem(ADMIN_SESSION_KEY);if(!raw)return null;
+    const saved=JSON.parse(raw);const family=readFamilySession();
+    if(!family||saved.familyToken!==family.token||!validAdminSession(saved.session)){forgetRememberedAdmin();return null;}
+    return saved.session;
+  }catch{forgetRememberedAdmin();return null;}
+}
 export async function startAdminSession(googleToken:string):Promise<AdminSession>{
   const family=readFamilySession();
   if(!family)throw Error('家庭登入已過期，請先重新輸入家庭密碼');
   const result=await familyRequest<AdminSession>('adminLogin',{googleToken,familyToken:family.token},30000);
-  if(!/^wbadmin_[a-f0-9]{64}$/.test(result?.token||'')||!Number.isFinite(result.expiresAt)||result.expiresAt<=Date.now())throw Error('管理員登入回應無效');
-  if(result.accountKey&&!/^(primary|admin-[A-Za-z0-9_-]{20,100}=*)$/.test(result.accountKey))throw Error('管理員帳號識別無效');
-  activeAdmin=result;return result;
+  if(!validAdminSession(result)||readFamilySession()?.token!==family.token)throw Error('管理員登入回應無效，請重新登入');
+  activeAdmin=result;activeFamilyToken=family.token;rememberAdmin(result,family.token);return result;
 }
-export function clearAdminSession(){activeAdmin=null;}
+export function clearAdminSession(){activeAdmin=null;activeFamilyToken='';forgetRememberedAdmin();}
+// Component teardown/reload is not logout. Family lock, expiry and explicit logout do clear storage.
+export function releaseAdminSession(){activeAdmin=null;activeFamilyToken='';if(!readFamilySession())forgetRememberedAdmin();}
 export function requireAdminSession(expected?:string):string{
-  if(!activeAdmin||activeAdmin.expiresAt<=Date.now()||(expected&&expected!==activeAdmin.token)){
-    if(activeAdmin&&activeAdmin.expiresAt<=Date.now()){const token=activeAdmin.token;activeAdmin=null;window.dispatchEvent(new CustomEvent('waybook:adminExpired',{detail:{token}}));}
-    throw Error(expiredMessage);
+  if(activeAdmin&&(activeAdmin.expiresAt<=Date.now()||readFamilySession()?.token!==activeFamilyToken)){
+    const token=activeAdmin.token;clearAdminSession();window.dispatchEvent(new CustomEvent('waybook:adminExpired',{detail:{token}}));
   }
+  if(!activeAdmin||(expected&&expected!==activeAdmin.token))throw Error(expiredMessage);
   return activeAdmin.token;
 }
 function reportAdminFailure(token:string,message:string){
   if(token===activeAdmin?.token && /ADMIN_SESSION_(?:EXPIRED|INVALID)/.test(message)){
-    activeAdmin=null;window.dispatchEvent(new CustomEvent('waybook:adminExpired',{detail:{token}}));
+    clearAdminSession();window.dispatchEvent(new CustomEvent('waybook:adminExpired',{detail:{token}}));
   }
+}
+// mapsUsage is an existing non-billable quota/status action behind the same server
+// admin-session check. No local-only credential grants the React administrator UI.
+export async function resumeAdminSession():Promise<AdminSession|null>{
+  const saved=readRememberedAdmin(),family=readFamilySession();
+  if(!saved||!family)return null;
+  activeAdmin=saved;activeFamilyToken=family.token;
+  try{
+    await cloudWrite('mapsUsage',{},saved.token);
+    requireAdminSession(saved.token);
+    if(readRememberedAdmin()?.token!==saved.token){releaseAdminSession();return null;}
+    return saved;
+  }catch(error){
+    // Transient network errors must not erase the valid stored session. A server
+    // rejection is handled above by reportAdminFailure and removes it.
+    if(activeAdmin?.token===saved.token)releaseAdminSession();
+    throw error;
+  }
+}
+export function lockAdminSession(){
+  const family=readFamilySession();const saved=activeAdmin??readRememberedAdmin();
+  if(saved&&family&&validAdminSession(saved)&&(!activeAdmin||activeFamilyToken===family.token)){
+    activeAdmin=saved;activeFamilyToken=family.token;
+    // Server revocation is best-effort if the device is offline; local access is removed now.
+    void cloudWrite('adminLogout',{},saved.token).catch(()=>{});
+  }
+  clearAdminSession();
 }
 /** Administrator writes retain the existing receipt fallback, now using server sessions. */
 export function cloudWrite<T>(action: string, data: unknown, idToken: string): Promise<T> {

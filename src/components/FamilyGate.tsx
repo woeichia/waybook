@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import { lockAdminSession } from '../utils/driveCloud';
 import { LockKeyhole, Eye, EyeOff, LogOut } from 'lucide-react';
 import { clearFamilySession, familyCheck, familyLogin, readFamilySession, saveFamilySession } from '../utils/familyAccess';
 
@@ -36,7 +37,7 @@ export function FamilyGate({children}: GateProps) {
     } catch(e) {setError(e instanceof Error?e.message:'驗證失敗');}
     finally{setBusy(false);}
   };
-  const lock=()=>{clearFamilySession();setUnlocked(false);setCode('');};
+  const lock=()=>{lockAdminSession();clearFamilySession();setUnlocked(false);setCode('');};
   if (!ready) return <div className="min-h-dvh flex items-center justify-center bg-[#EDEBE6] text-[#4F4A40]">正在驗證家庭登入…</div>;
   if (unlocked) return <><div className="fixed bottom-4 right-4 z-[40]"><button type="button" onClick={lock} className="rounded-full bg-[#1A1A1A] px-3 py-2 text-xs text-white shadow-lg flex items-center gap-1" aria-label="鎖定 Waybook"><LogOut size={14}/>鎖定</button></div>{children}</>;
   return <main className="min-h-dvh flex items-center justify-center bg-[#EDEBE6] px-5 py-12">

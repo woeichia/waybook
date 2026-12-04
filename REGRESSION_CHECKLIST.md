@@ -86,3 +86,11 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - [ ] Preview two separated meals independently; switching views preserves previews.
 - [ ] Calculate current preview vs all pending routes; no changes to published itinerary.
 - [ ] Verify actual mobile layout, fixed reservations, photos and export/import.
+
+## V5.1.5.5 operational acceptance
+- [ ] Admin survives refresh/phone OS lock before original expiry, following one new login; two accounts remain separate.
+- [ ] Family lock, explicit admin logout, server revocation and expiry remove saved credential. Temporary network failure does not extend or erase a still-valid credential.
+- [ ] New build re-registers opted-in existing push subscription; no prompt or unsubscribe on routine refresh; explicit opt-out respected. Real device push receipt verified.
+- [ ] Spinner is visible during search and routes; disappears on success/failure/timeout; restaurant batch progress and saved vs live counts correct.
+- [ ] No-op publish sends no write; itinerary-only edit uploads no photo binary; repeated confirmed image within current session reuses file ID. Two-admin version conflict protection unchanged.
+- [ ] Existing V5.1.5.4 branch preview, fixed reservation, media and import/export tests pass.

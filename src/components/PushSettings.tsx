@@ -12,6 +12,15 @@ const HANDOFF_KEY = 'waybook_install_handoff_v491';
 const INTENT_KEY = 'waybook_push_intent_v491';
 const VERIFIED_KEY='waybook_push_verified_at_v513';
 const RECOVERY_KEY = 'waybook_push_recovered_endpoint_v491';
+const REGISTRATION_STAMP_KEY='waybook_push_registration_v555';
+const PUSH_BUILD=String(import.meta.env.VITE_WAYBOOK_BUILD_ID||'local-v555');
+// Store only a digest of the browser subscription (including its current encryption keys).
+async function subscriptionStamp(current:PushSubscription){
+  const j=current.toJSON();const raw=JSON.stringify([current.endpoint,j.keys?.p256dh??'',j.keys?.auth??'']);
+  if(!crypto.subtle)return '';
+  try{const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+  return PUSH_BUILD+':'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');}catch{return '';}
+}
 function readLocal(k:string){try{return localStorage.getItem(k);}catch{return null;}}
 function writeLocal(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* Storage restricted */}}
 function clearLocal(k:string){try{localStorage.removeItem(k);}catch{/* Storage restricted */}}
@@ -86,6 +95,13 @@ export function PushSettings({adminToken}:{adminToken:string}) {
   useEffect(()=>{
     if(!supported || !key || (mobile&&!standalone))return;
     let alive=true;let running=false;let queued=false;
+    let retryTimer:number|undefined;let retryCount=0;let lastRegistrationAttempt=0;
+    const stopRetry=()=>{if(retryTimer!==undefined)window.clearTimeout(retryTimer);retryTimer=undefined;retryCount=0;};
+    const retryLater=()=>{
+      if(!alive||retryTimer!==undefined||retryCount>=3)return;
+      const delay=[30000,60000,120000][retryCount++];
+      retryTimer=window.setTimeout(()=>{retryTimer=undefined;if(alive&&!document.hidden&&navigator.onLine)void load(true);},delay);
+    };
     const load=async(force=false)=>{
       if(!alive||busyRef.current)return;
       if(running){if(force)queued=true;return;}
@@ -99,7 +115,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
         if(!currentAttempt())return;
         const compatible=await workerSupportsPush(registration.active);
         if(!currentAttempt())return;
-        if(!compatible){setReady(false);setServerReg('unknown');setHealth('uncertain');setMessage('請先完成新版 App 更新，或關閉所有 Waybook 視窗再重開。');return;}
+        if(!compatible){setReady(false);setServerReg('unknown');setHealth('uncertain');setMessage('請先完成新版 App 更新，或關閉所有 Waybook 視窗再重開。');retryLater();return;}
         reg.current=registration;
         // This is a local service-worker record, not an OS notification delivery receipt.
         try{const channel=new MessageChannel();const timer=window.setTimeout(()=>channel.port1.close(),2500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(currentAttempt()&&e.data?.type==='WAYBOOK_PUSH_DIAGNOSTIC')setLastPush(e.data.record??null);};registration.active?.postMessage({type:'WAYBOOK_PUSH_DIAGNOSTIC'},[channel.port2]);}catch(_){}
@@ -109,32 +125,44 @@ export function PushSettings({adminToken}:{adminToken:string}) {
         let intent=readLocal(INTENT_KEY);
         // Existing subscriptions from V4.9 indicate prior opt-in, unless explicitly disabled.
         if(!intent&&current){writeLocal(INTENT_KEY,'on');intent='on';}
-        if(intent==='off'){verified(false);setServerReg('unknown');setEnabled(false);setHealth('off');return;}
-        if(Notification.permission!=='granted'||!current){verified(false);setServerReg('unknown');setEnabled(false);setHealth(intent==='on'?'repair':'off');return;}
+        if(intent==='off'){stopRetry();verified(false);setServerReg('unknown');setEnabled(false);setHealth('off');return;}
+        if(Notification.permission!=='granted'||!current){stopRetry();verified(false);setServerReg('unknown');setEnabled(false);setHealth(intent==='on'?'repair':'off');if(intent==='on')setMessage('本機訂閱不存在或權限已變更，請按「啟用通知」重新登錄。');return;}
         const status=await familyRead<{registered:boolean}>({action:'pushStatus',deviceId:deviceId(),endpoint:current.endpoint});
         if(!currentAttempt())return;
         let registered=status.registered===true;
-        if(!registered&&intent==='on'&&readLocal(RECOVERY_KEY)!==current.endpoint){
-          // Restore missing cloud registration only. Never silently prompt or create a new browser subscription.
-          const result=await familyRead<{registered:boolean}>({action:'pushRegister',deviceId:deviceId(),subscription:JSON.stringify(current.toJSON())},25000);
-          if(!currentAttempt())return;
-          registered=result.registered===true;
-          if(registered){writeLocal(RECOVERY_KEY,current.endpoint);setMessage('已重新登錄此裝置。實際送達仍需測試確認。');}
+        // pushStatus only compares endpoint. Refresh the full existing subscription
+        // after each new build/key change and whenever server registration is missing.
+        // Do not unsubscribe, create a subscription, or prompt without the user's action.
+        const stamp=await subscriptionStamp(current);
+        if(!currentAttempt())return;
+        const needsRefresh=intent==='on'&&(!registered||!stamp||readLocal(REGISTRATION_STAMP_KEY)!==stamp);
+        if(needsRefresh){
+          if(Date.now()-lastRegistrationAttempt>=30000){
+            lastRegistrationAttempt=Date.now();
+            const result=await familyRead<{registered:boolean}>({action:'pushRegister',deviceId:deviceId(),subscription:JSON.stringify(current.toJSON())},25000);
+            if(!currentAttempt())return;
+            registered=result.registered===true;
+            if(registered){if(stamp)writeLocal(REGISTRATION_STAMP_KEY,stamp);clearLocal(RECOVERY_KEY);setMessage('已核對並更新此裝置的推播登錄。實際送達仍需測試確認。');}
+          }else if(!registered||stamp&&readLocal(REGISTRATION_STAMP_KEY)!==stamp){
+            setServerReg('unknown');setStatusUncertain(true);setHealth('uncertain');retryLater();return;
+          }
         }
-        if(!registered)setMessage('此訂閱未登錄或已失效，請按「修復推播訂閱」後重新啟用。');
+        if(!registered){setMessage('雲端尚未確認此裝置登錄，將重試；請勿先關閉通知。');retryLater();}
+        else stopRetry();
         setServerReg(registered?'yes':'no');verified(registered);setEnabled(registered);setStatusUncertain(false);setHealth(registered?'valid':'repair');
-      }catch(e){if(currentAttempt()){setServerReg('unknown');setStatusUncertain(true);setHealth('uncertain');setMessage('無法確認通知設定：'+(e instanceof Error?e.message:'請稍後重試'));}}
+      }catch(e){if(currentAttempt()){setServerReg('unknown');setStatusUncertain(true);setHealth('uncertain');setMessage('無法確認通知設定：'+(e instanceof Error?e.message:'請稍後重試'));retryLater();}}
       finally{running=false;if(currentAttempt())setChecked(true);if(queued&&alive){queued=false;void load(true);}}
     };
-    refreshHealth.current=()=>void load(true);
+    refreshHealth.current=()=>{stopRetry();void load(true);};
     void load(true);
     const resume=()=>{if(!document.hidden){setPermission(Notification.permission);void load();}};
-    const controller=()=>void load(true);
+    const controller=()=>{stopRetry();void load(true);};
+    const online=()=>{stopRetry();void load(true);};
     navigator.serviceWorker.addEventListener('controllerchange',controller);
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('focus',resume);
-    window.addEventListener('pageshow',resume);
-    return()=>{alive=false;refreshHealth.current=()=>{};navigator.serviceWorker.removeEventListener('controllerchange',controller);document.removeEventListener('visibilitychange',resume);window.removeEventListener('focus',resume);window.removeEventListener('pageshow',resume);};
+    window.addEventListener('pageshow',resume);window.addEventListener('online',online);
+    return()=>{alive=false;stopRetry();refreshHealth.current=()=>{};navigator.serviceWorker.removeEventListener('controllerchange',controller);document.removeEventListener('visibilitychange',resume);window.removeEventListener('focus',resume);window.removeEventListener('pageshow',resume);window.removeEventListener('online',online);};
   },[supported,mobile,standalone]);
   useEffect(()=>{
     if(autoHandled.current||!mobile)return;
@@ -203,7 +231,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
       const id=deviceId();
       const result=await familyRead<{registered:boolean}>({action:'pushRegister',deviceId:id,subscription:JSON.stringify(current.toJSON())},25000);
       if(result?.registered!==true)throw Error('伺服器未確認裝置登錄');
-      writeLocal(INTENT_KEY,'on');clearLocal(RECOVERY_KEY);setStatusUncertain(false);setHealth('valid');setEnabled(true);setLocalSub('yes');setServerReg('yes');verified(true);setMessage('此裝置已啟用旅程通知。');
+      writeLocal(INTENT_KEY,'on');clearLocal(RECOVERY_KEY);const stamp=await subscriptionStamp(current);if(stamp)writeLocal(REGISTRATION_STAMP_KEY,stamp);setStatusUncertain(false);setHealth('valid');setEnabled(true);setLocalSub('yes');setServerReg('yes');verified(true);setMessage('此裝置已啟用旅程通知。');
     }catch(e){
       setEnabled(false);setHealth('repair');
       const detail=e instanceof Error?(e.name==='Error'?e.message:e.name+'：'+e.message):'未知錯誤';
@@ -212,7 +240,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
   };
   const disable=async()=>{
     if(!reg.current || busyRef.current)return;
-    busyRef.current=true;++healthEpoch.current;writeLocal(INTENT_KEY,'off');clearLocal(RECOVERY_KEY);setBusy(true);setMessage('');
+    busyRef.current=true;++healthEpoch.current;writeLocal(INTENT_KEY,'off');clearLocal(RECOVERY_KEY);clearLocal(REGISTRATION_STAMP_KEY);setBusy(true);setMessage('');
     try{
       const current=await reg.current.pushManager.getSubscription();
       if(current){await current.unsubscribe();if(await reg.current.pushManager.getSubscription())throw Error('無法取消瀏覽器推播訂閱');}
@@ -224,12 +252,13 @@ export function PushSettings({adminToken}:{adminToken:string}) {
   };
   const repair=async()=>{
     if(!reg.current||busyRef.current)return;
+    if(!window.confirm('只有確認通知無法送達時才需重建訂閱。重建後需重新啟用通知，確定繼續？'))return;
     busyRef.current=true;++healthEpoch.current;setBusy(true);setMessage('');
     try{
       // A separate next tap preserves user activation for a fresh subscribe.
       const current=await reg.current.pushManager.getSubscription();
       if(current){await current.unsubscribe();if(await reg.current.pushManager.getSubscription())throw Error('無法移除舊訂閱');}
-      sub.current=null;setLocalSub('no');setServerReg('unknown');verified(false);clearLocal(RECOVERY_KEY);setEnabled(false);setHealth('repair');
+      sub.current=null;setLocalSub('no');setServerReg('unknown');verified(false);clearLocal(RECOVERY_KEY);clearLocal(REGISTRATION_STAMP_KEY);setEnabled(false);setHealth('repair');
       try{await familyRead({action:'pushRemove',deviceId:deviceId()});}catch{/* Old endpoint cleanup is also handled by sender. */}
       setMessage('舊訂閱已移除。請按「啟用通知」完成重新登錄。');
     }catch(e){setMessage(e instanceof Error?e.message:'修復失敗');}
@@ -246,7 +275,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
     <button type="button" aria-label="通知設定" aria-expanded={open} onClick={()=>{if(supported)setPermission(Notification.permission);if(!open)refreshHealth.current();setOpen(v=>!v);}} className="min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center bg-[#F4F2ED] ring-1 ring-black/10 text-[#5E5A52]">{permission==='granted'&&readLocal(INTENT_KEY)!=='off'&&(enabled||!!verifiedAt)&&(health==='valid'||health==='checking'||health==='uncertain')?<BellRing className={'w-4 h-4 '+(health==='uncertain'?'text-amber-700':'text-[#1F3FB0]')}/>:<Bell className="w-4 h-4"/>}</button>
     {open&&<><div className="fixed inset-0 z-[59] bg-black/25" onClick={()=>setOpen(false)}/><div role="dialog" aria-label="通知設定" className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[60] max-h-[85dvh] overflow-y-auto w-[min(340px,88vw)] rounded-2xl bg-[#F4F2ED] p-4 shadow-lg ring-1 ring-black/10 text-left space-y-2">
       <div className="flex items-center justify-between"><b className="text-sm">通知設定</b><button type="button" aria-label="關閉通知設定" onClick={()=>setOpen(false)} className="p-2 text-xs">✕</button></div>
-      <p className="text-[10px] text-[#5E5A52]">Waybook V5.1.5.4{import.meta.env.VITE_WAYBOOK_BUILD_ID?` · ${String(import.meta.env.VITE_WAYBOOK_BUILD_ID).slice(0,7)}`:' · local'}</p>
+      <p className="text-[10px] text-[#5E5A52]">Waybook V5.1.5.5{import.meta.env.VITE_WAYBOOK_BUILD_ID?` · ${String(import.meta.env.VITE_WAYBOOK_BUILD_ID).slice(0,7)}`:' · local'}</p>
       <p className="text-xs text-[#5E5A52]">此裝置接收行程、回憶及 App 更新通知。App 鎖定時仍可收到不含私人內容的通知。</p>
       {!key?<p className="text-xs">推播尚未設定。</p>:mobile&&!standalone?<p className="text-xs">請先加入主畫面，再從 App 圖示開啟。{ios?'（iOS 16.4 以上）':''}</p>:!supported?<p className="text-xs">此瀏覽器不支援 Web Push。</p>:!ready?<><p className="text-xs">正在等待 App 服務啟用，請稍後重開。</p><button type="button" onClick={()=>refreshHealth.current()} className="text-xs underline">重新確認通知服務</button></>:<>
         <p className="text-xs font-medium">{health==='checking'?'正在確認通知狀態…':health==='uncertain'?'通知狀態尚未確認':enabled?'已啟用通知':health==='repair'?'通知需要重新設定':'尚未啟用通知'}</p>
@@ -256,7 +285,7 @@ export function PushSettings({adminToken}:{adminToken:string}) {
         <button type="button" disabled={busy||health==='checking'||health==='uncertain'} onClick={()=>void (enabled?disable():enable())} className="w-full min-h-10 rounded-xl bg-[#1F3FB0] text-white text-xs disabled:opacity-50">{busy?'處理中…':enabled?'關閉通知':'啟用通知'}</button>
         {permission==='denied'&&<p className="text-xs">{ios?'請到 iPhone 設定 → 通知 → 台灣2026（若有顯示），開啟允許通知。':'請在 Chrome 網站設定中允許 woeichia.github.io 的通知，並確認手機允許 Chrome 通知。'} 返回後重新確認。</p>}
         <button type="button" disabled={busy||health==='checking'} onClick={()=>refreshHealth.current()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">重新確認通知狀態</button>
-        {sub.current&&<button type="button" disabled={busy||health==='checking'} onClick={()=>void repair()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">修復推播訂閱</button>}
+        {sub.current&&<button type="button" disabled={busy||health==='checking'} onClick={()=>void repair()} className="w-full min-h-10 rounded-xl bg-white ring-1 ring-black/10 text-[#1F3FB0] text-xs">重建推播訂閱（需重新啟用）</button>}
         {!enabled&&sub.current&&<button type="button" disabled={busy||health==='checking'} onClick={()=>void disable()} className="text-xs underline">移除此裝置訂閱</button>}
       </>}
       <details className="text-xs space-y-1"><summary>通知診斷</summary><p>本機訂閱：{localSub==='yes'?'存在':localSub==='no'?'不存在':'尚未確認'}</p><p>雲端登錄：{serverReg==='yes'?'已確認':serverReg==='no'?'未登錄':'尚未確認'}</p><p>最後成功核實：{verifiedAt?new Date(verifiedAt).toLocaleString('zh-TW'):'尚無紀錄'}</p><p>最後推播：{lastPush?new Date(lastPush.at).toLocaleString('zh-TW')+' · '+lastPush.kind+' · '+lastPush.status:'新版服務尚無紀錄'}</p><p>display-requested 代表系統接受顯示要求，不保證實際看到通知。</p></details>

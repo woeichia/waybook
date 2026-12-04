@@ -1,3 +1,10 @@
+# V5.1.5.5 — Operational hotfix
+
+- Resume an unexpired administrator credential across reloads on the same family login, with server revalidation. Explicit logout and family lock clear it; no expiry extension.
+- Reconcile existing push subscription (including encryption keys) after a new build, and retry missing cloud registration without automatic unsubscribe.
+- Nonblocking Maps loading bubble with restaurant batch progress; separate stored and live route counters.
+- Skip no-op publishing, reuse confirmed photo uploads within the current app session, cache only changed photos, preserve exact photo-ID associations even with partial downloads, and show publish progress. The complete atomic itinerary snapshot and backend version conflict checks are unchanged.
+
 # V5.1.5.3 — Compact restaurant cards and personal preview
 
 - Restaurant options show mode icons, inline directions and a single saved or live estimated duration. Detailed directions appear in Day Route.
