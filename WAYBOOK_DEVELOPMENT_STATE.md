@@ -84,3 +84,7 @@ V5.1.5.4 architecture remains frozen. Uses browser-local, server-issued admin cr
 
 ## V5.1.5.10 — Notification lifecycle only
 Baseline: exact V5.1.5.9 App.tsx. The notification effect previously called the foreground pull, whose cloudBusy transition invalidated the effect and caused a retry loop. Silent notification pull preserves the existing request lock and draft guards. Readiness waiting uses a cancellable timeout; no recurring network loop. No changes to route persistence, JSON schema, authorization conditions, publishing or backend. Live device acceptance pending.
+
+
+## V5.1.5.11 — Administrator handoff and itinerary publishing
+Frontend only is compatible with existing backend; optional guarded Code.gs preparation for same-account session revocation. Full JSON publication retained; no change to route commit, media/video registry, cloud read-back or notification lifecycle. Actual deployment and timing unverified.

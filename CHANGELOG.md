@@ -116,3 +116,7 @@ Conversation memory and recovery.
 - Notification-triggered cloud reads use the existing silent guarded pull, without toggling the global busy state or emitting a duplicate background-update banner.
 - One network attempt per notification effect; local readiness waits use one cancellable timeout, failures require an explicit retry. Show a small accessible rotating indicator during the attempt.
 - No change to save journal, route commit, export, publishing, backend, or existing provider authorization requirements.
+
+
+## V5.1.5.11 — Administrator handoff and itinerary publishing
+Fresh cloud check at admin login, verified clean-draft retirement, archive conflicting journal, local-only save history, guarded itinerary-only publication, quiet session check on focus/60s. Optional backend session revocation.

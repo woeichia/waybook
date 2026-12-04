@@ -129,3 +129,11 @@ Existing beta smoke tests previously accepted: conversation memory, genuine web 
 - [ ] Single-item deep link, multi-item list, dismiss, offline/retry and reopen work.
 - [ ] Existing manual reload, normal background updates, save/publish and Undo/Redo still work.
 - Local mocked effect tests and syntax check are not substitutes for the live phone test.
+
+
+## V5.1.5.11 — Administrator handoff and itinerary publishing
+- [ ] PC publish, log out, phone login, confirm latest version, edit and publish.
+- [ ] Recover genuine old draft by archiving; download recovery backup.
+- [ ] Undo/redo, saved routes, phone notification sync.
+- [ ] Add/delete photo and register video; publish and verify references.
+- [ ] Optional backend: login same account on device B, focus device A and wait for validation; verify A cannot write. Different account unaffected.
