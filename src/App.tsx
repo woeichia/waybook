@@ -1,3 +1,4 @@
+import { commitCalculated559 } from './utils/routeCommit559';
 import { emptyMedia558, hasMedia558, parseMedia558, stageKeys558, stageMedia558, restoreMedia558, deleteStage558, type MediaDraft558 } from './utils/mediaDraft558';
 import { SavedRoutes557 } from './components/SavedRoutes557';
 import { historyAfter558, writeJournal558, restoreHistory558, verifyDraft558, nextHistory558, type History558 } from './utils/saveJournal558';
@@ -97,6 +98,8 @@ export default function App() {
   const restoreBusy558=React.useRef(false);
   const [mediaWorking558,setMediaWorking558]=useState(false);
   const publishLock557=React.useRef(false);
+  const routeSaveBusy559=React.useRef(false);
+  const [routeSaving559,setRouteSaving559]=useState(false);
   const publishedRefs557=React.useRef<{galleries:Record<string,string[]>;memories:Record<string,{id:string;caption:string}[]>}|null>(null);
   const [draftConflictVisible557,setDraftConflictVisible557]=useState(false);
   const [adminAccount,setAdminAccount]=useState('');const lastAdminAccount=React.useRef('');
@@ -536,10 +539,11 @@ export default function App() {
     expireAdmin('已登出管理員。');
   };
   const publishCloud = async (notifyFamily = false) => {
+    if(routeSaveBusy559.current){setCloudStatus('交通仍在計算及儲存；請待完成後再發佈。');return;}
     if (!cloudConfigured || !adminToken || cloudBusy || cloudRequestRef.current || !cloudLoaded || !checkAdminEdit()) {setCloudStatus('目前無法發佈，請確認登入及同步狀態。');return;}
     if(cloudUpdatedAt&&published512.current&&publishedRefs557.current&&!editedGalleryIdsRef.current.size&&!editedMemoryIdsRef.current.size&&sameTrip557(itineraryRef.current,published512.current)&&stableJson557(cloudPhotoIds)===stableJson557(publishedRefs557.current.galleries)&&stableJson557(cloudMemoryRefs)===stableJson557(publishedRefs557.current.memories)){
       try{if(draftRaw558.current.key!==aiDraftKey||localStorage.getItem(aiDraftKey)!==draftRaw558.current.raw)throw Error('另一視窗已修改本機草稿');}catch(e){setCloudStatus('未發佈：'+String(e));return;}
-      aiDraftDirtyRef.current=false;unpublishedEditsRef.current=false;setCloudStatus('沒有需要發佈的已儲存修改；即時交通預覽不會發佈或通知。');return;
+      aiDraftDirtyRef.current=false;unpublishedEditsRef.current=false;setCloudStatus('沒有需要發佈的已儲存修改；未儲存的即時預覽不會發佈或通知。');return;
     }
     let intended:ItineraryData;
     try{
@@ -553,7 +557,7 @@ export default function App() {
       }
     }catch(e){setCloudStatus('無法發佈：'+String(e));return;}
     const pending=intended.days.flatMap(savedRows557).filter(r=>r.route?.durationMinutes==null).length;
-    if (!window.confirm('發佈後家人將看到已儲存的行程及相片。Google Maps 即時預覽不會發佈。'+(pending?`\n尚有 ${pending} 段交通未儲存分鐘；可先返回「儲存交通安排」，或以待確認狀態發佈。`:'')+'\n確定發佈？'))return;
+    if (!window.confirm('發佈後家人將看到已儲存的行程及相片。尚未確認儲存的即時預覽不會發佈。'+(pending?`\n尚有 ${pending} 段交通未儲存分鐘；可先返回「儲存交通安排」，或以待確認狀態發佈。`:'')+'\n確定發佈？'))return;
     publishLock557.current=true;
     setCloudBusy(true);
     const publishStarted=Date.now();let uploadedCount=0;
@@ -866,17 +870,24 @@ export default function App() {
     if(!updateManualTrip({...latest,days:latest.days.map(d=>d.date===before.date?after:d)},skipAuto?before.date:undefined))throw Error('目前無法儲存，請稍後重試');
     setCloudStatus('儲存成功・本機資料已確認・尚未發佈。請核實待確認交通。');
   };
-  const saveAndPreviewLocation556=(day:ItineraryDay,stopId:string,p:Place,q:string,i:Mode,o:Mode)=>{
-    applyManualDay(day,saveManualPlace(day,stopId,p,q,i,o));
-    const saved=itineraryRef.current.days.find(d=>d.date===day.date);
-    if(!saved)return;
-    const isCurrent=()=>itineraryRef.current.days.find(d=>d.date===day.date)===saved&&checkAdminEdit();
-    setCloudStatus('儲存成功・地點及交通偏好已確認；正在計算即時預覽…');
-    void previewSavedLocation556(saved,stopId,i,o,isCurrent).then(result=>{
-      if(!isCurrent()||result.cancelled)return;
-      setCloudStatus(`地點及交通偏好已儲存；即時交通預覽 ${result.completed}/${result.total} 段（未儲存、不發佈）${result.failures.length?' · '+result.failures.join('；'):''}。`);
-    }).catch(e=>{if(isCurrent())setCloudStatus('已儲存地點；交通預覽失敗：'+String(e));});
+  // The confirmation is one transaction: calculate against a candidate day, then commit it once.
+  // A partial routing failure never loses the new event/location, and never invents a duration.
+  const saveAndCalculate559=async (before:ItineraryDay,candidate:ItineraryDay,stopId:string,i:Mode,o:Mode,optionId?:string)=>{
+    if(routeSaveBusy559.current||!checkAdminEdit())throw Error('已有交通儲存作業或登入未就緒，請稍後重試');
+    const sameBefore=()=>JSON.stringify(itineraryRef.current.days.find(d=>d.date===before.date))===JSON.stringify(before)&&checkAdminEdit();
+    if(!sameBefore())throw Error('行程已變更，請重新確認');
+    routeSaveBusy559.current=true;setRouteSaving559(true);setCloudStatus('正在計算交通並準備儲存行程…');
+    try{
+      const result=await previewSavedLocation556(candidate,stopId,i,o,sameBefore,optionId);
+      if(!sameBefore()||result.cancelled)throw Error('行程或登入已變更，未套用這次計算');
+      const committed=commitCalculated559(candidate,result.calculated);
+      applyManualDay(before,committed.day);
+      setCloudStatus(`儲存成功・地點與 ${committed.count}/${result.total} 段交通已確認寫入行程 JSON・尚未發佈。${result.failures.length?' 未能計算 '+result.failures.length+' 段，仍待確認：'+result.failures.join('；'):''}`);
+    }catch(e){setCloudStatus('未完成儲存：'+String(e));throw e;}
+    finally{routeSaveBusy559.current=false;setRouteSaving559(false);}
   };
+  const saveNewFood559=(before:ItineraryDay,candidate:ItineraryDay,mealId:string,optionId:string,i:Mode,o:Mode)=>saveAndCalculate559(before,candidate,mealId,i,o,optionId);
+  const saveAndPreviewLocation556=(day:ItineraryDay,stopId:string,p:Place,q:string,i:Mode,o:Mode)=>saveAndCalculate559(day,saveManualPlace(day,stopId,p,q,i,o),stopId,i,o);
   const applyAiDay=(before:ItineraryDay,after:ItineraryDay,enableAuto=true)=>{
     if(!canUseAi||cloudBusy||cloudRequestRef.current||!checkAdminEdit()||before.date!==after.date)return false;
     const latest=itineraryRef.current;
@@ -972,7 +983,7 @@ export default function App() {
             />
 
             <ViewerIdentity />
-            <AppUpdateBanner blocked={aiOpen || !!selectedStop || isEditOpen || isShareOpen || cloudBusy || mediaWorking558 || unpublishedEditsRef.current} canUpdate={()=>!aiOpen && !selectedStopRef.current && !isEditOpen && !isShareOpen && !cloudBusy && !mediaBusy558.current && !restoreBusy558.current && !unpublishedEditsRef.current}/>
+            <AppUpdateBanner blocked={aiOpen || !!selectedStop || isEditOpen || isShareOpen || cloudBusy || mediaWorking558 || routeSaving559 || unpublishedEditsRef.current} canUpdate={()=>!aiOpen && !selectedStopRef.current && !isEditOpen && !isShareOpen && !cloudBusy && !mediaBusy558.current && !restoreBusy558.current && !routeSaveBusy559.current && !unpublishedEditsRef.current}/>
             {!isAdmin && contentNotice && <div role="status" className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#F4F2ED] px-3 py-2 text-xs text-[#1F3FB0]">旅程資料已有更新。<button type="button" className="px-2 py-1" onClick={()=>setContentNotice(false)}>關閉</button></div>}
             {(noticeId||noticeError||noticeUpdate||noticeArrival)&&<section role="status" className="mb-3 rounded-xl bg-[#F4F2ED] ring-1 ring-black/10 p-3 text-xs text-[#5E5A52] space-y-2">
               <div className="flex items-center justify-between gap-2"><strong className="text-[#1A1A1A] text-sm">最新旅程動態</strong><button type="button" onClick={dismissNotice} aria-label="關閉更新通知">✕</button></div>
@@ -982,7 +993,7 @@ export default function App() {
                 {noticeUpdate.items.map((c,i)=>{const day=itinerary.days.find(d=>d.stops.some(st=>st.id===c.eventId))||itinerary.days.find(d=>d.date===c.dayDate);const st=day?.stops.find(st=>st.id===c.eventId);return <button key={i} type="button" onClick={()=>goNotice(c)} className="w-full rounded-lg bg-white/70 px-3 py-2 text-left"><span className="font-medium text-[#1A1A1A]">Day {day?.dayNumber||c.dayNumber} · {st?.title||day?.title||'旅程'}</span><span className="block mt-1">{pushChangeLabel[c.type]||'旅程已更新'}　›</span></button>;})}
               </>:noticeId?<p>{isOnline?'正在等待最新旅程…':'請連接網路後查看通知。'}</p>:null}
             </section>}
-            <CloudPanel adminToken={isAdmin?adminToken:''} expiresAt={adminExpiresAt} onLogout={logoutAdmin} connected={cloudConfigured} isAdmin={!!adminToken&&isAdmin} status={cloudStatus} updatedAt={cloudUpdatedAt} busy={cloudBusy||mediaWorking558} onLogin={loginAdmin} onLoad={pullCloud} onPublish={publishCloud} />
+            <CloudPanel adminToken={isAdmin?adminToken:''} expiresAt={adminExpiresAt} onLogout={logoutAdmin} connected={cloudConfigured} isAdmin={!!adminToken&&isAdmin} status={cloudStatus} updatedAt={cloudUpdatedAt} busy={cloudBusy||mediaWorking558||routeSaving559} onLogin={loginAdmin} onLoad={pullCloud} onPublish={publishCloud} />
             <div data-sound-scope="days">
             <DaySelector
               days={itinerary.days}
@@ -998,7 +1009,7 @@ export default function App() {
               </button>
             </div>}
             {isAdmin && isEditOpen && canUseAi&&activeDay&&<DepartureSettings513 key={JSON.stringify(activeDay)} day={activeDay} onApply={(d,enabled)=>{try{applyManualDay(activeDay,d,true);setAiAutoByDate(old=>({...old,[d.date]:enabled}));}catch(e){window.alert(String(e));}}}/>}
-            {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]||!!activeDay.stops[0]?.schedule?.departure} disabled={!!activeDay.stops[0]?.schedule?.departure} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{(aiAutoByDate[activeDay.date]||activeDay.stops[0]?.schedule?.departure)&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay} currentDay={effectiveDisplayDay}/>}</div>}
+            {isAdmin && isEditOpen && canUseAi&&activeDay&&<div className="rounded-xl bg-white p-3 text-xs space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={!!aiAutoByDate[activeDay.date]||!!activeDay.stops[0]?.schedule?.departure} disabled={!!activeDay.stops[0]?.schedule?.departure} onChange={e=>{if(!checkAdminEdit())return;const enabled=e.target.checked;setAiAutoByDate(old=>({...old,[activeDay.date]:enabled}));if(enabled)applyManualDay(activeDay,scheduleManualDay(activeDay).day);}}/>啟用停留時間自動排程</label>{(aiAutoByDate[activeDay.date]||activeDay.stops[0]?.schedule?.departure)&&scheduleManualDay(activeDay).warnings.map((w,i)=><p key={i} className="text-amber-800">{w}</p>)}{<PendingRouteReview511 key={JSON.stringify(activeDay)} day={activeDay} currentDay={effectiveDisplayDay} onSave={next=>{try{applyManualDay(activeDay,next);return true;}catch(e){setCloudStatus(String(e));return false;}}}/>}</div>}
             {isAdmin && isEditOpen && <div className="rounded-xl bg-white p-3 text-xs space-y-2" data-history-revision={historyTick512}><div className="font-semibold">行程復原 · {unpublishedEditsRef.current?'尚未發佈':'已發佈'}</div><div className="flex flex-wrap gap-2"><button type="button" className="underline disabled:opacity-40" disabled={!past512.current.length||cloudBusy} onClick={()=>useHistory512('undo')}>↶ 復原</button><button type="button" className="underline disabled:opacity-40" disabled={!future512.current.length||cloudBusy} onClick={()=>useHistory512('redo')}>↷ 重做</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('recover')}>恢復原有交通</button><button type="button" className="underline disabled:opacity-40" disabled={!published512.current||cloudBusy} onClick={()=>useHistory512('restore')}>還原至上次發佈版本</button></div><p>復原／重做會儲存至本機，重新開啟後可繼續（最多 30 步，依儲存空間保留；發佈成功後重設）。目前可復原 {past512.current.length} 步、重做 {future512.current.length} 步。僅復原行程，不刪除照片或回憶。</p></div>}
             {isAdmin&&draftConflictVisible557&&<div role="alert" className="rounded-xl bg-white p-3 text-xs space-y-2"><p>舊草稿需要處理後才能繼續編輯。</p><button type="button" className="underline mr-3" onClick={downloadConflict557}>下載舊草稿備份</button><button type="button" className="underline" onClick={discardConflict557}>捨棄舊草稿</button></div>}
             {isAdmin&&isEditOpen&&activeDay&&<SavedRoutes557 key={activeDay.date} day={activeDay} onSave={next=>{try{if(itineraryRef.current.days.find(d=>d.date===activeDay.date)!==activeDay)throw Error('行程已變更');return updateManualTrip({...itineraryRef.current,days:itineraryRef.current.days.map(d=>d.date===activeDay.date?next:d)});}catch(e){setCloudStatus(String(e));return false;}}}/>}
@@ -1067,7 +1078,7 @@ export default function App() {
 
         <StopDetailSheet
           production
-          localFoodAdder={canUseAi&&journeyView==='actual'&&selectedStop?.category==='Food'&&!selectedStop.schedule?.fixedStart?(()=>{const d=itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop.id));const st=d?.stops.find(s=>s.id===selectedStop.id);return d&&st?<details key={st.id} className="mt-3 rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-sm font-semibold text-[#1F3FB0]">＋ 新增餐廳</summary><MapsLocalPanel key={JSON.stringify([st.id,d.stops,d.travelRoutes])} production food day={d} stop={st} onSaveProduction={(p,q,n,i,o)=>applyManualDay(d,addManualFood(d,st.id,p,n,q,i,o,crypto.randomUUID()))}/></details>:null;})():undefined}
+          localFoodAdder={canUseAi&&journeyView==='actual'&&selectedStop?.category==='Food'&&!selectedStop.schedule?.fixedStart?(()=>{const d=itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop.id));const st=d?.stops.find(s=>s.id===selectedStop.id);return d&&st?<details key={st.id} className="mt-3 rounded-xl bg-[#F4F2ED] p-2"><summary className="cursor-pointer text-sm font-semibold text-[#1F3FB0]">＋ 新增餐廳</summary><MapsLocalPanel key={JSON.stringify([st.id,d.stops,d.travelRoutes])} production food day={d} stop={st} onSaveProduction={async(p,q,n,i,o)=>{const id=crypto.randomUUID();const candidate=addManualFood(d,st.id,p,n,q,i,o,id);await saveNewFood559(d,candidate,st.id,id,i,o);}}/></details>:null;})():undefined}
           foodDay={effectiveDisplayDay?.stops.some(s=>s.id===selectedStop?.id)?effectiveDisplayDay:itinerary.days.find(d=>d.stops.some(s=>s.id===selectedStop?.id))}
           foodPreview={canUseAi&&journeyView==='actual'&&!!selectedStop}
           foodPreviewId={selectedStop?foodChoices[selectedStop.id]??null:null}
@@ -1090,7 +1101,7 @@ export default function App() {
                 if(timed.warnings.some(w=>w.includes('固定時間衝突')))throw Error(timed.warnings.join('；'));
                 const safe=productionCommit(original,timed.day);
                 next=safe.day;usedAiPending=true;
-                warnings=[...warnings,...result.failures,...(safe.pending?['新查詢路線僅供預覽，交通資料仍待確認；所選餐廳可保存。']:[])];
+                warnings=[...warnings,...result.failures,...(safe.pending?['部分交通資料仍待確認；所選餐廳可保存。']:[])];
               }
               if(!checkAdminEdit()||JSON.stringify(itineraryRef.current.days.find(d=>d.date===original.date))!==JSON.stringify(original))throw Error('行程已變更，請重新確認');
               if(!window.confirm(["確認餐廳？請發佈以同步給家人。",...warnings].join('\n')))return;

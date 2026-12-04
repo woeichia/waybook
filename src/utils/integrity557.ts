@@ -37,7 +37,7 @@ export function savedRows557(day:ItineraryDay):SavedRow557[]{
 }
 export type AuthoredEdit557={id:string;minutes:number|null;transportModes:string[];notes:string};
 export function applyAuthored557(day:ItineraryDay,edits:AuthoredEdit557[]):ItineraryDay {
- // This accepts independently authored planning data only; never reads the Maps preview cache.
+ // Accepts validated planning records. Authorized API route commits use the same owner-aware merge. Does not read the Maps preview cache.
  const available=new Map(savedRows557(day).map(r=>[r.id,r]));const unique=new Set<string>();let next=day;const meals=new Map<string,FoodOption[]>();
  for(const e of edits){const row=available.get(e.id);if(!row||unique.has(e.id))throw Error('交通路段已變更或重複，請重新開啟編輯');unique.add(e.id);
   if(e.minutes!==null&&(!Number.isInteger(e.minutes)||e.minutes<0||e.minutes>1440))throw Error('交通時間須為 0–1440 分鐘');

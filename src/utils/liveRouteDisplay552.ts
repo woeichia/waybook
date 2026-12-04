@@ -2,7 +2,7 @@ import type { FoodOption, ItineraryDay, ItineraryStop, TravelRoute } from '../ty
 import { edges, withoutTravelDuration } from './branchRoutes';
 
 // Presentation state for a just-completed, user-initiated Maps request only.
-// No persistence, sharing, export, scheduling, or API-response reuse.
+// Transient until explicitly committed through the authorized JSON route integration.
 export interface LiveRoutePreview { route: TravelRoute; mode: string; departureTime?: string; receivedAt: number; }
 export interface DirectionLink { href: string; label: string; shortLabel?: string }
 type Point = { id: string; title: string; query: string; placeId?: string };
@@ -89,7 +89,11 @@ export function routeDisplay(day:ItineraryDay,a:ItineraryStop,b:ItineraryStop,op
  const saved=a.foodOptions?.length&&b.foodOptions?.length?undefined:oa?oa.routes.find(r=>r.fromEventId===a.id&&r.toEventId===b.id):ob?ob.routes.find(r=>r.fromEventId===a.id&&r.toEventId===b.id):a.foodOptions?.length||b.foodOptions?.length?undefined:day.travelRoutes?.find(r=>r.fromEventId===a.id&&r.toEventId===b.id);
  const pending=day.pendingRouteModes?.[JSON.stringify([a.id,b.id])];
  const planned=saved?.transportModes?.length?saved.transportModes:saved?.transportMode?[saved.transportMode]:pending?[pending]:!foodScoped&&/^(?:步行|walking)(?:[。！.!\s]*)$/i.test(a.transitToNext?.trim()??'')?['walking']:[];
- const live=from&&to?currentPreview(day.date,from,to,planned):undefined;
+ const candidate=from&&to?currentPreview(day.date,from,to,planned):undefined;
+ const suffix='（Google Maps 路線估算；實際班次及時間可能不同）';
+ const normalizedNote=(r:TravelRoute)=>{const n=(r.notes??'').trim();return n.endsWith(suffix)?n:n.slice(0,500-suffix.length)+suffix;};
+ const alreadyCommitted=!!candidate&&!!saved&&saved.durationMinutes===Math.round(candidate.route.durationMinutes!)&&JSON.stringify(saved.transportModes??[saved.transportMode])===JSON.stringify(candidate.route.transportModes??[candidate.route.transportMode])&&saved.notes===normalizedNote(candidate.route);
+ const live=alreadyCommitted?undefined:candidate;
  const modeKeys=saved?.durationMinutes!=null&&planned.length?planned:live?.route.transportModes?.length?live.route.transportModes:planned.length?planned:(live?[live.mode]:[]);
  const href=from&&to?directionUrl(from,to,modeKeys):undefined;
  const link=href&&from&&to?{href,label:`${from.title} → ${to.title}`} : undefined;

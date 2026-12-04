@@ -104,3 +104,9 @@ Conversation memory and recovery.
 - Publish uses the committed draft, retains version-conflict protection and uploads new media only. Existing backend gets one client read-back; a matching verified backend can read back within the server lock and return a verified receipt, avoiding a duplicate network request. No-op publish does not notify.
 - Clear success/failure states; Maps calculation is still explicitly a temporary preview, not a saved route. Independently authored or appropriately licensed route data remains durable. No provider/JSON schema migration, no automatic publishing.
 - 20 fixture/source-handler and mocked-cloud checks plus four optional server mock checks passed; six modified TS/TSX files syntax-transpiled. No full Bun build, live browser/IndexedDB/Drive or mobile delivery test.
+
+
+## V5.1.5.9 — Authorized API Route Commit (release candidate)
+- Conditional release: only deploy if the routing provider agreement expressly permits retaining, exporting, and sharing the returned route data, including required attribution and applicable retention conditions. Standard Google Maps Routes API terms do not establish that permission.
+- Existing JSON schema, local verified journal, undo/redo, Drive publication and server interfaces unchanged. Location confirmation calculates incident routes against a candidate day and saves successful owner-specific results and the location in one verified local commit; failed legs remain pending. Restaurant calculation populates editable records; Save commits them. Batch review adds explicit Save for calculated rows, without changing preview selections. AI retains only matching fresh calculated records or existing approved records.
+- 15 targeted route-commit tests and 20 prior integrity checks pass with mocked API, storage, and cloud. Actual production Bun build, live provider, Drive and second-device acceptance remain outstanding. Adjacent food-choice groups remain unsupported. No backend changes.

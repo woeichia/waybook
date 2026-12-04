@@ -56,11 +56,13 @@ export function saveFoodOptions515(day:ItineraryDay,stopId:string,raw:FoodOption
  const allowed=new Set(needed.map(key));
  for(const o of options)for(const r of o.routes)if(!allowed.has(key(r)))throw Error(`${o.name}：交通路段與目前行程不相符`);
  const before=parseFoodOptions(stop.foodOptions??[]).find(o=>o.id===stop.selectedFoodOptionId), chosen=options.find(o=>o.id===selectedId);
+ const completedPending={...day.pendingRouteModes};
+ for(const e of needed){const other=day.stops.find(s=>s.id===(e.fromEventId===stopId?e.toEventId:e.fromEventId));if(options.length&&!other?.foodOptions?.length&&options.every(o=>o.routes.some(r=>key(r)===key(e)&&r.durationMinutes!=null)))delete completedPending[key(e)];}
  if(stop.schedule?.fixedStart){const sameSelection=(stop.selectedFoodOptionId??null)===selectedId;const sameLocation=!before&&!chosen||!!before&&!!chosen&&(before.localPlaceId?before.localPlaceId===chosen.localPlaceId:before.mapQuery===chosen.mapQuery);if(!sameSelection||!sameLocation)throw Error('固定預約餐廳不可變更選擇或地點，請先核實預約');}
  // A change to an unselected alternative must not touch the active meal's routes.
- if((!!stop.foodOptions?.length===!!options.length)&&(stop.selectedFoodOptionId??null)===selectedId&&JSON.stringify(before)===JSON.stringify(chosen))return {...day,stops:day.stops.map(s=>s.id===stopId?{...s,foodOptions:options,selectedFoodOptionId:selectedId}:s)};
+ if((!!stop.foodOptions?.length===!!options.length)&&(stop.selectedFoodOptionId??null)===selectedId&&JSON.stringify(before)===JSON.stringify(chosen))return {...day,pendingRouteModes:completedPending,stops:day.stops.map(s=>s.id===stopId?{...s,foodOptions:options,selectedFoodOptionId:selectedId}:s)};
  const activeRoutes=(chosen?.routes??[]).filter(r=>!needed.some(e=>key(e)===key(r)&&day.stops.find(s=>s.id===(e.fromEventId===stopId?e.toEventId:e.fromEventId))?.foodOptions?.length));
- const pending={...day.pendingRouteModes};
+ const pending={...completedPending};
  for(const e of needed){const k=key(e);const r=activeRoutes.find(x=>key(x)===k);if(r?.durationMinutes!=null){if(options.every(o=>o.routes.some(x=>key(x)===k&&x.durationMinutes!=null)))delete pending[k];continue;}if(r?.durationMinutes==null){const modes=r?.transportModes??[];const m=modes.some(m=>['mrt','train','hsr','bus','ferry'].includes(m))?'mrt':r?.transportMode;if(m&&['walking','mrt','car','taxi','charter'].includes(m))pending[k]=m as NonNullable<ItineraryDay['pendingRouteModes']>[string];}}
  const updated=day.stops.map(s=>{
   let next=s;
