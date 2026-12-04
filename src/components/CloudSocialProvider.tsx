@@ -17,21 +17,38 @@ export function overlaySocial(base:SocialMap,queue:Pending[]):SocialMap{
 export function CloudSocialProvider({children}:{children:React.ReactNode}){
  const [social,setSocial]=useState<SocialMap>({}),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(false);
  const live=useRef(false),running=useRef(false),revision=useRef(-1),session=useRef(''),registered=useRef('');
+ const lastRead=useRef(0),readFailures=useRef(0);
  const failed=useRef(false),pending=useRef<Pending[]>([]),base=useRef<SocialMap>({}),store=useRef<SocialMap>({});
  function valid(token:string){return live.current&&readFamilySession()?.token===token&&session.current===token;}
- function render(){store.current=overlaySocial(base.current,pending.current);setSocial(store.current);}
+ function render(){const next=overlaySocial(base.current,pending.current);if(JSON.stringify(next)===JSON.stringify(store.current))return;store.current=next;setSocial(next);}
  function apply(result:SocialResult,token:string){if(!valid(token)||!Number.isSafeInteger(result.revision)||!result.items||result.revision<revision.current)return;revision.current=result.revision;base.current=result.items;render();setReady(true);}
- function reset(token:string){session.current=token;registered.current='';revision.current=-1;base.current={};pending.current=[];failed.current=false;render();setBusy(false);setReady(false);setRetry(false);setError('');}
+ function reset(token:string){session.current=token;registered.current='';revision.current=-1;lastRead.current=0;readFailures.current=0;base.current={};pending.current=[];failed.current=false;render();setBusy(false);setReady(false);setRetry(false);setError('');}
  async function refresh(){
   const token=readFamilySession()?.token||'';if(!live.current||running.current)return;
   if(token!==session.current)reset(token);if(!token||document.visibilityState==='hidden')return;
   if(pending.current.length&&!failed.current){void send();return;}
-  running.current=true;
-  try{apply(await readSocial(),token);const p=readViewerProfile();if(p&&valid(token)&&!pending.current.length){const signature=JSON.stringify(p);if(signature!==registered.current){apply(await registerSocial(p),token);if(valid(token))registered.current=signature;}}if(valid(token)&&!pending.current.length)setError('');}
-  catch(e){if(valid(token)&&!pending.current.length)setError('回憶同步暫時無法連線，請稍後重試。');}
-  finally{running.current=false;if(pending.current.length&&!failed.current)void send();}
+  running.current=true;lastRead.current=Date.now();
+  try{apply(await readSocial(),token);readFailures.current=0;const p=readViewerProfile();if(p&&valid(token)&&!pending.current.length){const signature=JSON.stringify(p);if(signature!==registered.current){apply(await registerSocial(p),token);if(valid(token))registered.current=signature;}}if(valid(token)&&!pending.current.length)setError('');}
+  catch(e){if(valid(token)){readFailures.current++;if(revision.current<0&&!pending.current.length)setError('回憶同步暫時無法連線，請稍後重試。');}}
+  finally{lastRead.current=Date.now();running.current=false;if(pending.current.length&&!failed.current)void send();}
  }
- useEffect(()=>{live.current=true;void refresh();const tick=window.setInterval(()=>void refresh(),30000);const focus=()=>void refresh();const submit=()=>window.setTimeout(focus,0);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);document.addEventListener('submit',submit,true);return()=>{live.current=false;clearInterval(tick);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);document.removeEventListener('submit',submit,true);};},[]);
+ // V5.1.5.12: poll only social data; never reload the itinerary or media.
+ useEffect(()=>{
+  live.current=true;void refresh();
+  const memoryVisible=()=>Array.from(document.querySelectorAll('[data-waybook-memory-rail],[data-waybook-memory-photo-viewer],[data-waybook-video-viewer],.wb-video-social-shell,.wb-social-dialog[open]')).some(el=>el.getClientRects().length>0&&!el.closest('[aria-hidden="true"]'));
+  const poll=()=>{
+   if(document.visibilityState==='hidden'||!navigator.onLine||running.current)return;
+   if(!readFamilySession()?.token&&!session.current)return;
+   const interval=readFailures.current?30000:memoryVisible()?3000:30000;
+   if(Date.now()-lastRead.current>=interval)void refresh();
+  };
+  const tick=window.setInterval(poll,1000);
+  const focus=()=>{if(document.visibilityState!=='hidden'&&navigator.onLine)void refresh();};
+  const submit=()=>window.setTimeout(focus,0);
+  window.addEventListener('focus',focus);window.addEventListener('online',focus);
+  document.addEventListener('visibilitychange',focus);document.addEventListener('submit',submit,true);
+  return()=>{live.current=false;clearInterval(tick);window.removeEventListener('focus',focus);window.removeEventListener('online',focus);document.removeEventListener('visibilitychange',focus);document.removeEventListener('submit',submit,true);};
+ },[]);
  async function send(){const item=pending.current[0];if(!item||!valid(item.token)||running.current||failed.current)return;running.current=true;setBusy(true);setRetry(false);
   try{const sig=JSON.stringify(item.p);if(registered.current!==sig){apply(await registerSocial(item.p),item.token);if(!valid(item.token))return;registered.current=sig;}const result=await mutateSocial(item.p,item.key,item.op);if(!valid(item.token))return;pending.current.shift();apply(result,item.token);render();setError('');}
   catch(e){if(valid(item.token)){failed.current=true;setError('尚未確認儲存。請重試或重新同步。');setRetry(true);}}
